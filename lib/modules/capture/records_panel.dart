@@ -1,0 +1,109 @@
+import 'package:flutter/material.dart';
+
+import 'package:production_capture/modules/capture/capture_controller.dart';
+import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/common.dart';
+
+/// Lista de registros del turno, «Nuevo» y «Terminar turno».
+class RecordsPanel extends StatelessWidget {
+  const RecordsPanel(this.c, {super.key});
+  final CaptureController c;
+
+  @override
+  Widget build(BuildContext context) {
+    final noun = c.noun, saved = c.saved;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+          Row(children: [
+            Expanded(
+              child: Text('${noun.plural} del turno',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: appText(18, 24, weight: w700, color: AppColors.navy)),
+            ),
+            Text(noun.savedCount(saved.length), style: appText(14, 20, weight: w700, color: AppColors.navy)),
+          ]),
+          AppButton('${noun.pick('Nuevo', 'Nueva')} ${noun.singular.toLowerCase()}',
+              tone: ButtonTone.outline, icon: Icons.add_rounded, expand: true, onTap: c.startNew),
+        ]),
+      ),
+      Expanded(
+        child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          children: [
+            for (final (i, r) in saved.indexed)
+              _Row(
+                name: c.nameOf(r, i),
+                detail: '${noun.pick('Guardado', 'Guardada')} ${r.time}',
+                badge: c.alertOf(r)
+                    ? const StatusBadge('Con alerta', BadgeTone.warning)
+                    : StatusBadge(noun.pick('Completo', 'Completa'), BadgeTone.ok),
+                current: i == c.index,
+                onTap: () => c.openRecord(i),
+              ),
+            _Row(
+              name: c.nameOf(c.pendingRecord, saved.length),
+              detail: 'En captura',
+              badge: StatusBadge(noun.pick('Nuevo', 'Nueva'), BadgeTone.neutral),
+              current: c.isNew,
+              dashed: true,
+              onTap: () => c.openRecord(saved.length),
+            ),
+          ],
+        ),
+      ),
+      Container(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+        decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.border))),
+        child: AppButton('Terminar turno',
+            tone: ButtonTone.outline, icon: Icons.check_rounded, expand: true, onTap: c.finish),
+      ),
+    ]);
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.name,
+    required this.detail,
+    required this.badge,
+    required this.current,
+    required this.onTap,
+    this.dashed = false,
+  });
+
+  final String name;
+  final String detail;
+  final Widget badge;
+  final bool current;
+  final bool dashed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Tappable(
+          onTap: onTap,
+          selected: current,
+          radius: 12,
+          minHeight: 64,
+          color: AppColors.card,
+          dashed: dashed && !current,
+          border: BorderSide(color: current ? AppColors.violet : AppColors.borderStrong, width: 2),
+          shadow: current ? AppShadows.focus : null,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(spacing: 12, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(name, style: appText(16, 22, weight: w700, color: AppColors.navy)),
+                Text(detail, style: appText(13, 18)),
+              ]),
+            ),
+            badge,
+          ]),
+        ),
+      );
+}

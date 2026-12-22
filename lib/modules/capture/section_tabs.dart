@@ -1,0 +1,175 @@
+import 'package:flutter/material.dart';
+
+import 'package:production_capture/logic/record_checker.dart';
+import 'package:production_capture/models/capture_record.dart';
+import 'package:production_capture/models/configuration.dart';
+import 'package:production_capture/modules/capture/capture_controller.dart';
+import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/common.dart';
+
+/// Franjas de revisión del turno con su estado.
+class ReviewSlots extends StatelessWidget {
+  const ReviewSlots(this.c, {super.key});
+  final CaptureController c;
+
+  @override
+  Widget build(BuildContext context) => Row(spacing: 8, children: [
+        for (final slot in c.schedule!.slots)
+          Expanded(
+            child: Builder(builder: (context) {
+              final state = c.slotState(slot);
+              final current = c.record.slot == slot.id;
+              final (fg, bg) = switch (state) {
+                SlotState.complete => (AppColors.ok, AppColors.okSoft),
+                SlotState.alert => (AppColors.warning, AppColors.warningSoft),
+                SlotState.missed => (AppColors.error, AppColors.errorSoft),
+                SlotState.current => (AppColors.navy, AppColors.card),
+                SlotState.pending => (AppColors.ink, AppColors.card),
+              };
+              return Tappable(
+                onTap: () => c.openSlot(slot),
+                selected: current,
+                label: 'Revisión ${slot.label}: ${state.label}',
+                radius: 10,
+                minHeight: 52,
+                color: bg,
+                dashed: state == SlotState.pending && !current,
+                border: BorderSide(
+                  color: current ? AppColors.violet : (bg == AppColors.card ? AppColors.borderStrong : bg),
+                  width: 2,
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  _fit(slot.label, appText(15, 20, weight: w700, color: AppColors.navy)),
+                  _fit(state.label, appText(11, 14, weight: w700, color: fg)),
+                ]),
+              );
+            }),
+          ),
+      ]);
+
+  Widget _fit(String text, TextStyle style) => FittedBox(fit: BoxFit.scaleDown, child: Text(text, style: style));
+}
+
+enum _TabState { ok, alert, missing, open }
+
+/// Pestañas de las secciones con su avance.
+class SectionTabs extends StatelessWidget {
+  const SectionTabs(this.c, {super.key});
+  final CaptureController c;
+
+  @override
+  Widget build(BuildContext context) {
+    final errors = c.errors;
+    return Container(
+      padding: const EdgeInsets.all(6),
+      decoration:
+          BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(14), boxShadow: AppShadows.card),
+      child: Row(spacing: 8, children: [
+        for (final s in c.format.sections)
+          Expanded(child: _tab(s, errors.where((e) => e.sectionId == s.id).length)),
+      ]),
+    );
+  }
+
+  Widget _tab(FormatSection s, int errors) {
+    final on = s.id == c.sectionId;
+    final (text, state, badge) = _progress(s, errors);
+    return Tappable(
+      key: ValueKey('tab-${s.id}'),
+      onTap: () => c.openSection(s.id),
+      selected: on,
+      radius: 10,
+      minHeight: 56,
+      color: on ? AppColors.navy : Colors.transparent,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 8, children: [
+        _badge(state, badge),
+        Flexible(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(s.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: appText(15, 20, weight: w700, color: on ? Colors.white : AppColors.navy)),
+            Text(text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: appText(12, 16, weight: w600, color: on ? AppColors.inkNav : AppColors.ink)),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _badge(_TabState state, String text) {
+    final (fg, bg) = switch (state) {
+      _TabState.ok => (Colors.white, AppColors.ok),
+      _TabState.alert => (Colors.white, AppColors.error),
+      _TabState.missing => (AppColors.warning, AppColors.warningSoft),
+      _TabState.open => (AppColors.ink, AppColors.rowAlt),
+    };
+    return Container(
+      width: 26,
+      height: 26,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: bg,
+        shape: BoxShape.circle,
+        border: state == _TabState.missing ? Border.all(color: AppColors.warning, width: 2) : null,
+      ),
+      child: state == _TabState.ok
+          ? Icon(Icons.check_rounded, size: 18, color: fg)
+          : Text(text, style: appText(13, 16, weight: w700, color: fg)),
+    );
+  }
+
+  (String, _TabState, String) _progress(FormatSection s, int errors) {
+    final r = c.record;
+    final done = c.doneOf(s);
+    if (done != null) return (done.notApplicable ? 'No aplica' : 'Completa', _TabState.ok, '');
+    _TabState pick({required bool open, required bool alert}) => errors > 0
+        ? _TabState.missing
+        : open
+            ? _TabState.open
+            : (alert ? _TabState.alert : _TabState.ok);
+
+    switch (s.type) {
+      case SectionType.points:
+        final answered = s.fields.where((f) => r.points[f.id] != null).length;
+        final left = s.fields.length - answered;
+        return (
+          '$answered de ${s.fields.length}',
+          pick(open: left > 0, alert: s.fields.any((f) => r.points[f.id] == PointAnswer.nonconforming)),
+          left > 0 ? '$left' : '!',
+        );
+      case SectionType.measures:
+        final states = [for (final f in s.fields) c.checker.measure(f, r).state];
+        int count(MeasureState m) => states.where((x) => x == m).length;
+        final pending = count(MeasureState.pending), outside = count(MeasureState.outside);
+        final total = states.length - count(MeasureState.notApplicable);
+        return (
+          '${total - pending} de $total',
+          pick(open: pending > 0, alert: outside > 0),
+          '${pending > 0 ? pending : (outside > 0 ? outside : errors)}',
+        );
+      case SectionType.fields:
+        bool filled(FormatField f) => r.value(f.id).trim().isNotEmpty;
+        final open = s.fields.where((f) => f.required && !filled(f)).length;
+        return (
+          '${s.fields.where(filled).length} de ${s.fields.length}${c.format.isInspection ? '' : ' capturados'}',
+          pick(open: open > 0, alert: false),
+          '${errors > 0 ? errors : open}',
+        );
+      case SectionType.catalogKeys:
+        final n = s.catalogs.fold(0, (sum, id) => sum + (r.keys[id]?.length ?? 0));
+        return (n == 0 ? 'Sin claves' : '$n clave${n == 1 ? '' : 's'}', pick(open: false, alert: false), '$errors');
+      case SectionType.closing:
+        final n = c.checker.evaluate(r, c.saved).where((x) => x.alert).length;
+        return (
+          n == 0 ? 'Sin alertas' : '$n alerta${n == 1 ? '' : 's'}',
+          pick(open: false, alert: n > 0),
+          errors > 0 ? '!' : '$n',
+        );
+    }
+  }
+}

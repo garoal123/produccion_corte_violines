@@ -1,0 +1,542 @@
+{
+  "now": "2026-12-18T11:24:00",
+  "plant": "Atlacomulco",
+  "users": [
+    {
+      "payroll": "20481",
+      "name": "Ana Torres",
+      "role": "Operador de corte"
+    },
+    {
+      "payroll": "20517",
+      "name": "Raúl Méndez",
+      "role": "Operador de corte"
+    },
+    {
+      "payroll": "20634",
+      "name": "Sofía Ramos",
+      "role": "Operador de violines"
+    },
+    {
+      "payroll": "20702",
+      "name": "Jorge Lara",
+      "role": "Supervisor de producción"
+    }
+  ],
+  "records": {
+    "cutting": {
+      "cutting_production": [
+        {
+          "time": "07:42",
+          "slot": "",
+          "values": {
+            "roll_folio": "R-24117",
+            "input_kg": "182.5",
+            "roll_yards": "1450",
+            "actual_yards": "1438",
+            "actual_length": "42",
+            "total_cuts": "620"
+          },
+          "keys": {
+            "waste": {
+              "01": "3.1",
+              "02": "2.0"
+            },
+            "reject": {
+              "01": "1.9"
+            }
+          },
+          "specification": {},
+          "actual": {},
+          "points": {},
+          "notes": ""
+        },
+        {
+          "time": "09:15",
+          "slot": "",
+          "values": {
+            "roll_folio": "R-24118",
+            "input_kg": "180.0",
+            "roll_yards": "1450",
+            "actual_yards": "1441",
+            "actual_length": "42",
+            "total_cuts": "612",
+            "return_folio": "D-0311",
+            "returned_yards": "38",
+            "returned_kg": "4.8"
+          },
+          "keys": {
+            "waste": {
+              "04": "1.3"
+            },
+            "reject": {
+              "03": "0.8"
+            }
+          },
+          "specification": {},
+          "actual": {},
+          "points": {},
+          "notes": ""
+        }
+      ],
+      "team_production": [
+        {
+          "time": "09:31",
+          "slot": "",
+          "values": {
+            "order": "OP-48213",
+            "activity": "Corte de cuerpo",
+            "quantity": "1240",
+            "hourly_standard": "180",
+            "start_time": "07:00",
+            "end_time": "09:30",
+            "operators": "2",
+            "assistants": "1"
+          },
+          "keys": {
+            "downtime": {
+              "08": "0.25"
+            }
+          },
+          "specification": {},
+          "actual": {},
+          "points": {},
+          "notes": ""
+        },
+        {
+          "time": "11:02",
+          "slot": "",
+          "values": {
+            "order": "OP-48213",
+            "activity": "Corte de cuerpo",
+            "quantity": "880",
+            "hourly_standard": "180",
+            "start_time": "09:30",
+            "end_time": "11:00",
+            "operators": "2",
+            "assistants": "1"
+          },
+          "keys": {
+            "downtime": {
+              "01": "0.75"
+            }
+          },
+          "specification": {},
+          "actual": {},
+          "points": {},
+          "notes": "Se avisó al mecánico del turno"
+        }
+      ],
+      "sewing_kits": [
+        {
+          "time": "10:05",
+          "slot": "",
+          "values": {
+            "kit_number": "1",
+            "kit_folio": "K-0931",
+            "kit_quantity": "1000",
+            "sewing_line": "Módulo 3",
+            "label_folios": "E-5512 a E-5521",
+            "delivered_by": "20481",
+            "received_by": "30115",
+            "accessories": "Completos"
+          },
+          "keys": {},
+          "specification": {},
+          "actual": {},
+          "points": {},
+          "notes": ""
+        }
+      ],
+      "printing_check": [
+        {
+          "time": "06:22",
+          "slot": "initial",
+          "values": {
+            "order": "P-10482",
+            "customer": "Cliente de ejemplo",
+            "ink_code": "TN-204",
+            "ink_base": "Agua",
+            "supervisor_payroll": "20702",
+            "quality_payroll": "31044"
+          },
+          "keys": {},
+          "specification": {
+            "canvas": "42"
+          },
+          "actual": {
+            "canvas": "42 1/4",
+            "zahn_cup": "24",
+            "air_pressure": "7"
+          },
+          "points": {
+            "p1": "conforming",
+            "p2": "conforming",
+            "p3": "conforming",
+            "p7": "conforming",
+            "p8": "conforming",
+            "p10": "conforming",
+            "p11": "conforming",
+            "p12": "conforming",
+            "p13": "conforming",
+            "p14": "conforming"
+          },
+          "notes": ""
+        },
+        {
+          "time": "08:03",
+          "slot": "480",
+          "values": {
+            "order": "P-10482",
+            "customer": "Cliente de ejemplo",
+            "ink_code": "TN-204",
+            "ink_base": "Agua"
+          },
+          "keys": {},
+          "specification": {
+            "canvas": "42"
+          },
+          "actual": {},
+          "points": {
+            "c15": "conforming",
+            "c16": "conforming",
+            "c17": "conforming",
+            "c18": "conforming",
+            "c19": "conforming"
+          },
+          "notes": ""
+        },
+        {
+          "time": "10:05",
+          "slot": "600",
+          "values": {
+            "order": "P-10482",
+            "customer": "Cliente de ejemplo",
+            "ink_code": "TN-204",
+            "ink_base": "Agua"
+          },
+          "keys": {},
+          "specification": {
+            "canvas": "42"
+          },
+          "actual": {},
+          "points": {
+            "c15": "conforming",
+            "c16": "conforming",
+            "c17": "conforming",
+            "c18": "nonconforming",
+            "c19": "conforming"
+          },
+          "notes": "Se ajustó en sitio"
+        }
+      ]
+    },
+    "violins": {
+      "violins_inspection": [
+        {
+          "time": "06:08",
+          "slot": "360",
+          "values": {
+            "order": "OP-48202",
+            "material": "Violín de banda 4 pulg",
+            "lot": "L-7731"
+          },
+          "keys": {},
+          "specification": {
+            "width": "4",
+            "length": "52",
+            "mark_1": "12",
+            "mark_2": "24",
+            "mark_3": "36"
+          },
+          "actual": {
+            "width": "4",
+            "length": "52",
+            "mark_1": "12",
+            "mark_2": "24",
+            "mark_3": "36"
+          },
+          "points": {
+            "a1": "conforming",
+            "a2": "conforming",
+            "a3": "conforming",
+            "a4": "conforming",
+            "a5": "conforming"
+          },
+          "notes": ""
+        },
+        {
+          "time": "07:06",
+          "slot": "420",
+          "values": {
+            "order": "OP-48202",
+            "material": "Violín de banda 4 pulg",
+            "lot": "L-7731"
+          },
+          "keys": {},
+          "specification": {
+            "width": "4",
+            "length": "52",
+            "mark_1": "12",
+            "mark_2": "24",
+            "mark_3": "36"
+          },
+          "actual": {
+            "width": "4",
+            "length": "52 1/4",
+            "mark_1": "12",
+            "mark_2": "24",
+            "mark_3": "36"
+          },
+          "points": {},
+          "notes": ""
+        },
+        {
+          "time": "08:09",
+          "slot": "480",
+          "values": {
+            "order": "OP-48202",
+            "material": "Violín de banda 4 pulg",
+            "lot": "L-7731"
+          },
+          "keys": {},
+          "specification": {
+            "width": "4",
+            "length": "52",
+            "mark_1": "12",
+            "mark_2": "24",
+            "mark_3": "36"
+          },
+          "actual": {
+            "width": "4",
+            "length": "52",
+            "mark_1": "12",
+            "mark_2": "24",
+            "mark_3": "36"
+          },
+          "points": {},
+          "notes": ""
+        },
+        {
+          "time": "09:05",
+          "slot": "540",
+          "values": {
+            "order": "OP-48202",
+            "material": "Violín de banda 4 pulg",
+            "lot": "L-7731"
+          },
+          "keys": {},
+          "specification": {
+            "width": "4",
+            "length": "52",
+            "mark_1": "12",
+            "mark_2": "24",
+            "mark_3": "36"
+          },
+          "actual": {
+            "width": "4",
+            "length": "52 3/4",
+            "mark_1": "12",
+            "mark_2": "24",
+            "mark_3": "36"
+          },
+          "points": {},
+          "notes": "Se ajustó en sitio"
+        },
+        {
+          "time": "10:07",
+          "slot": "600",
+          "values": {
+            "order": "OP-48202",
+            "material": "Violín de banda 4 pulg",
+            "lot": "L-7731"
+          },
+          "keys": {},
+          "specification": {
+            "width": "4",
+            "length": "52",
+            "mark_1": "12",
+            "mark_2": "24",
+            "mark_3": "36"
+          },
+          "actual": {
+            "width": "4",
+            "length": "52",
+            "mark_1": "12",
+            "mark_2": "24 1/4",
+            "mark_3": "36"
+          },
+          "points": {},
+          "notes": ""
+        }
+      ],
+      "linner_inspection": [
+        {
+          "time": "06:14",
+          "slot": "360",
+          "values": {
+            "order": "OP-48207",
+            "material": "Linner con fuelle",
+            "lot": "L-7742",
+            "preparation": "Sellado de fondo"
+          },
+          "keys": {},
+          "specification": {
+            "width": "37",
+            "length": "96",
+            "gusset": "18 1/2",
+            "height_vc": "20",
+            "spout_vc": "22",
+            "height_vd": "18",
+            "spout_vd": "22"
+          },
+          "actual": {
+            "width": "37",
+            "length": "96",
+            "gusset": "18 1/2",
+            "height_vc": "20",
+            "spout_vc": "22",
+            "height_vd": "18",
+            "spout_vd": "22"
+          },
+          "points": {
+            "b1": "conforming"
+          },
+          "notes": ""
+        },
+        {
+          "time": "07:12",
+          "slot": "420",
+          "values": {
+            "order": "OP-48207",
+            "material": "Linner con fuelle",
+            "lot": "L-7742",
+            "preparation": "Sellado de fondo"
+          },
+          "keys": {},
+          "specification": {
+            "width": "37",
+            "length": "96",
+            "gusset": "18 1/2",
+            "height_vc": "20",
+            "spout_vc": "22",
+            "height_vd": "18",
+            "spout_vd": "22"
+          },
+          "actual": {
+            "width": "37",
+            "length": "96 1/4",
+            "gusset": "18 1/2",
+            "height_vc": "20",
+            "spout_vc": "22",
+            "height_vd": "18",
+            "spout_vd": "22"
+          },
+          "points": {
+            "b1": "conforming"
+          },
+          "notes": ""
+        },
+        {
+          "time": "08:15",
+          "slot": "480",
+          "values": {
+            "order": "OP-48207",
+            "material": "Linner con fuelle",
+            "lot": "L-7742",
+            "preparation": "Sellado de fondo"
+          },
+          "keys": {},
+          "specification": {
+            "width": "37",
+            "length": "96",
+            "gusset": "18 1/2",
+            "height_vc": "20",
+            "spout_vc": "22",
+            "height_vd": "18",
+            "spout_vd": "22"
+          },
+          "actual": {
+            "width": "37",
+            "length": "96",
+            "gusset": "18 1/2",
+            "height_vc": "20",
+            "spout_vc": "22",
+            "height_vd": "18",
+            "spout_vd": "22"
+          },
+          "points": {
+            "b1": "conforming"
+          },
+          "notes": ""
+        },
+        {
+          "time": "09:11",
+          "slot": "540",
+          "values": {
+            "order": "OP-48207",
+            "material": "Linner con fuelle",
+            "lot": "L-7742",
+            "preparation": "Sellado de fondo"
+          },
+          "keys": {},
+          "specification": {
+            "width": "37",
+            "length": "96",
+            "gusset": "18 1/2",
+            "height_vc": "20",
+            "spout_vc": "22",
+            "height_vd": "18",
+            "spout_vd": "22"
+          },
+          "actual": {
+            "width": "37",
+            "length": "96",
+            "gusset": "18 1/2",
+            "height_vc": "20",
+            "spout_vc": "22 1/4",
+            "height_vd": "18",
+            "spout_vd": "22"
+          },
+          "points": {
+            "b1": "conforming"
+          },
+          "notes": ""
+        },
+        {
+          "time": "10:13",
+          "slot": "600",
+          "values": {
+            "order": "OP-48207",
+            "material": "Linner con fuelle",
+            "lot": "L-7742",
+            "preparation": "Sellado de fondo"
+          },
+          "keys": {},
+          "specification": {
+            "width": "37",
+            "length": "96",
+            "gusset": "18 1/2",
+            "height_vc": "20",
+            "spout_vc": "22",
+            "height_vd": "18",
+            "spout_vd": "22"
+          },
+          "actual": {
+            "width": "37",
+            "length": "96",
+            "gusset": "18 1/2",
+            "height_vc": "20",
+            "spout_vc": "22",
+            "height_vd": "18",
+            "spout_vd": "22"
+          },
+          "points": {
+            "b1": "conforming"
+          },
+          "notes": ""
+        }
+      ]
+    }
+  }
+}

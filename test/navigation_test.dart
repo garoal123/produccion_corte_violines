@@ -1,0 +1,153 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:production_capture/modules/capture/capture_keyboard.dart';
+
+import 'helpers.dart';
+
+void main() {
+  setUpAll(loadFonts);
+
+  testWidgets('captura un rollo completo, lo guarda y termina el turno', (tester) async {
+    final shift = await pumpApp(tester);
+    final format = formatOf(shift, 'cutting_production');
+    await openFormat(tester, 'cutting_production');
+    expect(find.text('Producción de corte · FCD-00198'), findsOneWidget);
+
+    await type(tester, 'R-9');
+    await tapKey(tester, 'key-next');
+    await type(tester, '100.5');
+    await tapText(tester, 'Siguiente →');
+    await tapText(tester, 'Siguiente →'); // yardas por rollo es opcional
+    await type(tester, '900');
+    await tapText(tester, 'Siguiente →'); // pasa a Producción
+    await tapKey(tester, 'field-actual_length');
+    await type(tester, '42');
+    await tapText(tester, '½');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('kb-value'))).data, '42 1/2');
+    await tapText(tester, 'Siguiente →');
+    await type(tester, '600');
+    await tapText(tester, 'Ocultar');
+
+    // A medias no deja terminar.
+    await tapText(tester, 'Terminar turno');
+    expect(find.textContaining('Guarda o descarta el rollo en captura'), findsOneWidget);
+
+    await tapKey(tester, 'save');
+    expect(shift.recordsOf(format), hasLength(3));
+    expect(shift.recordsOf(format).last.capturedBy, 'Ana Torres');
+    expect(find.textContaining('Rollo R-9 guardado'), findsOneWidget);
+
+    await tapText(tester, 'Ocultar');
+    await tapText(tester, 'Terminar turno');
+    expect(find.text('¿Terminar el turno de Producción de corte?'), findsOneWidget);
+    await tapText(tester, 'Terminar y enviar a la plataforma');
+    expect(shift.isFinished(format), isTrue);
+    expect(find.textContaining('Buenos días'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('guardar vacío lleva al primer dato que falta', (tester) async {
+    await pumpApp(tester);
+    await openFormat(tester, 'cutting_production');
+    await tapText(tester, 'Siguiente sección');
+    await tapKey(tester, 'save');
+    expect(find.textContaining('Falta: Folio de rollo'), findsWidgets);
+    expect(find.byType(CaptureKeyboard), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('cambia de persona solo con una nómina válida y completa', (tester) async {
+    final shift = await pumpApp(tester);
+    await tapKey(tester, 'open-sewing_kits');
+    for (final d in '99999'.split('')) {
+      await tapKey(tester, 'payroll-$d');
+    }
+    expect(find.text('Nómina no válida para esta tableta'), findsOneWidget);
+    for (var i = 0; i < 5; i++) {
+      await tap(tester, find.byIcon(Icons.backspace_outlined));
+    }
+    for (final d in '20517'.split('')) {
+      await tapKey(tester, 'payroll-$d');
+    }
+    expect(find.textContaining('20517'), findsNothing);
+    await tapKey(tester, 'payroll-enter');
+    expect(shift.user.value!.name, 'Raúl Méndez');
+    expect(find.text('Kits a Costura · FCD-00247'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('el registro a medias se conserva al ir al inicio y regresar', (tester) async {
+    final shift = await pumpApp(tester);
+    await openFormat(tester, 'cutting_production');
+    await type(tester, 'R-7');
+    await tester.binding.handlePopRoute(); // atrás cierra el teclado
+    await settle(tester);
+    expect(find.byType(CaptureKeyboard), findsNothing);
+    await tester.binding.handlePopRoute(); // atrás regresa al inicio
+    await settle(tester);
+    expect(find.text('Rollo en captura sin guardar'), findsOneWidget);
+    await openFormat(tester, 'cutting_production');
+    expect(find.text('R-7'), findsWidgets);
+    expect(shift.recordsOf(formatOf(shift, 'cutting_production')), hasLength(2));
+    await closeApp(tester);
+  });
+
+  testWidgets('una corrección sin guardar no se pierde al cambiar de registro', (tester) async {
+    await pumpApp(tester);
+    await openFormat(tester, 'cutting_production');
+    await tapText(tester, 'Ocultar');
+    await tapText(tester, 'Rollo R-24117');
+    await tapKey(tester, 'field-input_kg');
+    await type(tester, '1');
+    await tapText(tester, 'Ocultar');
+    await tapText(tester, 'Rollo R-24118');
+    expect(find.textContaining('Guarda o descarta los cambios de Rollo R-24117'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('inspección: una medida fuera pide observaciones', (tester) async {
+    final shift = await pumpApp(tester);
+    await tapText(tester, 'Violines');
+    await openFormat(tester, 'violins_inspection');
+    expect(find.text('Revisión 11 a 12'), findsWidgets);
+    expect(find.text('Revisión periódica'), findsOneWidget);
+    await tapKey(tester, 'actual-width');
+    await type(tester, '5');
+    for (final m in ['52', '12', '24', '36']) {
+      await tapText(tester, 'Siguiente →');
+      await type(tester, m);
+    }
+    expect(find.text('Fuera +1 pulg'), findsOneWidget);
+    await tapKey(tester, 'save');
+    expect(find.textContaining('Observaciones (medida fuera de tolerancia)'), findsWidgets);
+    await tapText(tester, '+ Se ajustó en sitio');
+    await tapKey(tester, 'save');
+    final f = formatOf(shift, 'violins_inspection');
+    expect(shift.recordsOf(f), hasLength(6));
+    expect(shift.recordsOf(f).last.slot, '660');
+    await closeApp(tester);
+  });
+
+  // Un desborde de texto o de controles hace fallar la prueba.
+  for (final size in const [Size(1280, 800), Size(1024, 768)]) {
+    for (final right in [false, true]) {
+      testWidgets('todas las secciones caben a ${size.width}x${size.height}, teclado ${right ? 'der' : 'izq'}',
+          (tester) async {
+        final shift = await pumpApp(tester, size: size);
+        shift.keyboardOnLeft.value = !right;
+        for (final center in shift.configuration.workCenters) {
+          await tapText(tester, center.name);
+          for (final f in shift.formats) {
+            await openFormat(tester, f.id);
+            for (final s in f.sections) {
+              await tapKey(tester, 'tab-${s.id}');
+            }
+            await tap(tester, find.byIcon(Icons.home_outlined));
+          }
+        }
+        await closeApp(tester);
+      });
+    }
+  }
+}

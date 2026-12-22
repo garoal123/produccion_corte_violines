@@ -1,0 +1,1479 @@
+{
+  "work_centers": [
+    {
+      "id": "cutting",
+      "name": "Corte",
+      "equipment": [
+        "Cortadora 1",
+        "Cortadora 2",
+        "Cortadora 3",
+        "Impresora 1"
+      ]
+    },
+    {
+      "id": "violins",
+      "name": "Violines",
+      "equipment": [
+        "Violinera 1",
+        "Violinera 2",
+        "Linner 1"
+      ]
+    }
+  ],
+  "shifts": [
+    {
+      "id": "1",
+      "name": "Turno 1",
+      "start": "06:00",
+      "end": "14:00"
+    },
+    {
+      "id": "2",
+      "name": "Turno 2",
+      "start": "14:00",
+      "end": "21:30"
+    },
+    {
+      "id": "3",
+      "name": "Turno 3",
+      "start": "21:30",
+      "end": "06:00"
+    }
+  ],
+  "groups": [
+    "A",
+    "B",
+    "C"
+  ],
+  "settings": {
+    "waste_max_pct": 3,
+    "reject_max_pct": 2,
+    "yards_tolerance_pct": 2,
+    "downtime_max_minutes": 30,
+    "inspection_interval_minutes": 60,
+    "printing_interval_minutes": 120,
+    "use_previous_values": true,
+    "require_complete_record": true,
+    "require_payroll_on_open": true,
+    "require_inspection_notes": true,
+    "keyboard_side": "left"
+  },
+  "quick_notes": {
+    "production": [
+      "Se avisó al mecánico del turno",
+      "Se ajustó en sitio",
+      "Rollo con defecto de origen",
+      "Se separó el material para Calidad"
+    ],
+    "inspection": [
+      "Se ajustó en sitio",
+      "Se avisó al supervisor",
+      "Se separó el material para Calidad",
+      "Se detuvo el equipo para corregir"
+    ]
+  },
+  "catalogs": {
+    "waste": {
+      "name": "Desperdicio",
+      "unit": "kg",
+      "keys": [
+        {
+          "code": "01",
+          "description": "Ajuste de corte",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "02",
+          "description": "Empalmes",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "03",
+          "description": "Medida fuera de especificación",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "04",
+          "description": "Descuadre",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting"
+          ]
+        },
+        {
+          "code": "05",
+          "description": "Deshilado (corte)",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting"
+          ]
+        },
+        {
+          "code": "06",
+          "description": "Otro",
+          "active": true,
+          "requires_comment": true,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        }
+      ]
+    },
+    "reject": {
+      "name": "Rechazo",
+      "unit": "kg",
+      "keys": [
+        {
+          "code": "01",
+          "description": "Falla de trama",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "02",
+          "description": "Falla de pie",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "03",
+          "description": "Mal laminado",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "04",
+          "description": "Contaminación",
+          "active": true,
+          "requires_comment": true,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "05",
+          "description": "Diferencia de tensión",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "06",
+          "description": "Ajuste acabado",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "07",
+          "description": "Fuga",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "violins"
+          ]
+        },
+        {
+          "code": "08",
+          "description": "Ancho fuera de especificación",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "09",
+          "description": "Mal sellado (deshilado)",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "violins"
+          ]
+        },
+        {
+          "code": "10",
+          "description": "Otro",
+          "active": true,
+          "requires_comment": true,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        }
+      ]
+    },
+    "downtime": {
+      "name": "Tiempo muerto",
+      "unit": "h",
+      "keys": [
+        {
+          "code": "01",
+          "description": "Máquina descompuesta",
+          "active": true,
+          "requires_comment": true,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "02",
+          "description": "Falta de material",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "03",
+          "description": "Juntas y servicio médico",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "04",
+          "description": "Falta de energía eléctrica",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "05",
+          "description": "Material defectuoso (C.C.)",
+          "active": true,
+          "requires_comment": true,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "06",
+          "description": "Reposición de material",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "07",
+          "description": "Falta de componentes",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "08",
+          "description": "Limpieza de área",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        }
+      ]
+    }
+  },
+  "formats": [
+    {
+      "id": "cutting_production",
+      "name": "Control de producción de corte",
+      "short_name": "Producción de corte",
+      "codes": {
+        "cutting": "FCD-00198"
+      },
+      "active": true,
+      "kind": "production",
+      "record": {
+        "singular": "Rollo",
+        "plural": "Rollos",
+        "feminine": false,
+        "name_field": "roll_folio"
+      },
+      "header": [
+        {
+          "label": "Orden de producción",
+          "source": "fixed",
+          "value": "OP-48213"
+        },
+        {
+          "label": "Componente",
+          "source": "fixed",
+          "value": "Cuerpo 42 pulg"
+        },
+        {
+          "label": "Código de tela",
+          "source": "fixed",
+          "value": "TL-1180"
+        },
+        {
+          "label": "Fecha y turno",
+          "source": "shift"
+        }
+      ],
+      "rules": [
+        {
+          "type": "catalog_percent",
+          "name": "Desperdicio contra kg de entrada",
+          "catalog": "waste",
+          "base_field": "input_kg",
+          "limit_setting": "waste_max_pct"
+        },
+        {
+          "type": "catalog_percent",
+          "name": "Rechazo contra kg de entrada",
+          "catalog": "reject",
+          "base_field": "input_kg",
+          "limit_setting": "reject_max_pct"
+        },
+        {
+          "type": "percent_difference",
+          "name": "Diferencia de yardas",
+          "field": "roll_yards",
+          "other_field": "actual_yards",
+          "limit_setting": "yards_tolerance_pct"
+        }
+      ],
+      "sections": [
+        {
+          "id": "input",
+          "name": "Entrada",
+          "type": "fields",
+          "fields": [
+            {
+              "id": "roll_folio",
+              "label": "Folio de rollo",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true,
+              "copyable": false
+            },
+            {
+              "id": "input_kg",
+              "label": "Kg de entrada",
+              "type": "decimal",
+              "unit": "kg",
+              "required": true,
+              "visible": true,
+              "min": 1,
+              "max": 400
+            },
+            {
+              "id": "roll_yards",
+              "label": "Yardas por rollo",
+              "type": "integer",
+              "unit": "yd",
+              "required": false,
+              "visible": true,
+              "min": 1,
+              "max": 3000
+            },
+            {
+              "id": "actual_yards",
+              "label": "Yardas reales",
+              "type": "integer",
+              "unit": "yd",
+              "required": true,
+              "visible": true,
+              "min": 1,
+              "max": 3000
+            }
+          ]
+        },
+        {
+          "id": "production",
+          "name": "Producción",
+          "type": "fields",
+          "fields": [
+            {
+              "id": "actual_length",
+              "label": "Largo real",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": true,
+              "visible": true,
+              "min": 10,
+              "max": 80
+            },
+            {
+              "id": "total_cuts",
+              "label": "Total de cortes",
+              "type": "integer",
+              "unit": "pzas",
+              "required": true,
+              "visible": true,
+              "min": 1,
+              "max": 5000
+            }
+          ]
+        },
+        {
+          "id": "return",
+          "name": "Devolución",
+          "type": "fields",
+          "fields": [
+            {
+              "id": "return_folio",
+              "label": "Folio de devolución",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "visible": true,
+              "copyable": false
+            },
+            {
+              "id": "returned_yards",
+              "label": "Yardas devueltas",
+              "type": "integer",
+              "unit": "yd",
+              "required": false,
+              "visible": true,
+              "min": 0,
+              "max": 3000
+            },
+            {
+              "id": "returned_kg",
+              "label": "Kilos devueltos",
+              "type": "decimal",
+              "unit": "kg",
+              "required": false,
+              "visible": true,
+              "min": 0,
+              "max": 400
+            }
+          ]
+        },
+        {
+          "id": "waste_reject",
+          "name": "Desperdicio y rechazo",
+          "type": "catalog_keys",
+          "catalogs": [
+            "waste",
+            "reject"
+          ]
+        },
+        {
+          "id": "closing",
+          "name": "Cierre",
+          "type": "closing"
+        }
+      ]
+    },
+    {
+      "id": "team_production",
+      "name": "Reporte de producción por equipo",
+      "short_name": "Producción por equipo",
+      "codes": {
+        "cutting": "FCD-00377",
+        "violins": "FCD-00477"
+      },
+      "active": true,
+      "kind": "production",
+      "record": {
+        "singular": "Actividad",
+        "plural": "Actividades",
+        "feminine": true
+      },
+      "header": [
+        {
+          "label": "Equipo",
+          "source": "equipment"
+        },
+        {
+          "label": "Orden de producción",
+          "source": "fixed",
+          "value": "OP-48213"
+        },
+        {
+          "label": "Fecha y turno",
+          "source": "shift"
+        },
+        {
+          "label": "Grupo",
+          "source": "group"
+        }
+      ],
+      "rules": [
+        {
+          "type": "catalog_minutes",
+          "name": "Tiempo muerto del registro",
+          "catalog": "downtime",
+          "limit_setting": "downtime_max_minutes"
+        },
+        {
+          "type": "time_order",
+          "name": "Horario de la actividad",
+          "field": "start_time",
+          "other_field": "end_time"
+        }
+      ],
+      "sections": [
+        {
+          "id": "activity",
+          "name": "Actividad",
+          "type": "fields",
+          "fields": [
+            {
+              "id": "order",
+              "label": "Orden de producción",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "activity",
+              "label": "Actividad",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "quantity",
+              "label": "Cantidad producida",
+              "type": "integer",
+              "unit": "pzas",
+              "required": true,
+              "visible": true,
+              "min": 1,
+              "max": 20000
+            },
+            {
+              "id": "hourly_standard",
+              "label": "Estándar por hora",
+              "type": "integer",
+              "unit": "pzas",
+              "required": false,
+              "visible": true,
+              "min": 1,
+              "max": 5000
+            },
+            {
+              "id": "start_time",
+              "label": "Hora de inicio",
+              "type": "time",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "end_time",
+              "label": "Hora de término",
+              "type": "time",
+              "unit": "",
+              "required": true,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "downtime",
+          "name": "Tiempo muerto",
+          "type": "catalog_keys",
+          "catalogs": [
+            "downtime"
+          ]
+        },
+        {
+          "id": "staff",
+          "name": "Personal",
+          "type": "fields",
+          "fields": [
+            {
+              "id": "operators",
+              "label": "Operadores en línea",
+              "type": "integer",
+              "unit": "personas",
+              "required": true,
+              "visible": true,
+              "min": 1,
+              "max": 20
+            },
+            {
+              "id": "assistants",
+              "label": "Auxiliares en línea",
+              "type": "integer",
+              "unit": "personas",
+              "required": false,
+              "visible": true,
+              "min": 0,
+              "max": 20
+            }
+          ]
+        },
+        {
+          "id": "closing",
+          "name": "Cierre",
+          "type": "closing"
+        }
+      ]
+    },
+    {
+      "id": "sewing_kits",
+      "name": "Control de kits entregados a Costura",
+      "short_name": "Kits a Costura",
+      "codes": {
+        "cutting": "FCD-00247"
+      },
+      "active": true,
+      "kind": "production",
+      "record": {
+        "singular": "Kit",
+        "plural": "Kits",
+        "feminine": false,
+        "name_field": "kit_folio"
+      },
+      "header": [
+        {
+          "label": "Orden de producción",
+          "source": "fixed",
+          "value": "OP-48190"
+        },
+        {
+          "label": "Cliente",
+          "source": "fixed",
+          "value": "Cliente de ejemplo"
+        },
+        {
+          "label": "Cantidad de la orden",
+          "source": "fixed",
+          "value": "12,000 pzas"
+        },
+        {
+          "label": "Fecha de embarque",
+          "source": "fixed",
+          "value": "22 dic 2026"
+        }
+      ],
+      "rules": [],
+      "sections": [
+        {
+          "id": "kit",
+          "name": "Kit",
+          "type": "fields",
+          "fields": [
+            {
+              "id": "kit_number",
+              "label": "Número de kit",
+              "type": "integer",
+              "unit": "",
+              "required": true,
+              "visible": true,
+              "min": 1,
+              "max": 999,
+              "copyable": false
+            },
+            {
+              "id": "kit_folio",
+              "label": "Folio del kit",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true,
+              "copyable": false
+            },
+            {
+              "id": "kit_quantity",
+              "label": "Cantidad del kit",
+              "type": "integer",
+              "unit": "pzas",
+              "required": true,
+              "visible": true,
+              "min": 1,
+              "max": 20000
+            },
+            {
+              "id": "sewing_line",
+              "label": "Módulo o línea de Costura",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "visible": true
+            },
+            {
+              "id": "label_folios",
+              "label": "Folios de etiqueta",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "visible": true,
+              "copyable": false
+            }
+          ]
+        },
+        {
+          "id": "delivery",
+          "name": "Entrega",
+          "type": "fields",
+          "fields": [
+            {
+              "id": "delivered_by",
+              "label": "Nómina de quien entrega (Corte)",
+              "type": "integer",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "received_by",
+              "label": "Nómina de quien recibe (Costura)",
+              "type": "integer",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "accessories",
+              "label": "Accesorios",
+              "type": "select",
+              "unit": "",
+              "required": true,
+              "visible": true,
+              "options": [
+                "Completos",
+                "Incompletos",
+                "No aplica"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "closing",
+          "name": "Cierre",
+          "type": "closing"
+        }
+      ]
+    },
+    {
+      "id": "printing_check",
+      "name": "Lista de verificación de impresión",
+      "short_name": "Verificación de impresión",
+      "codes": {
+        "cutting": "FCD-00236"
+      },
+      "active": true,
+      "kind": "inspection",
+      "equipment": [
+        "Impresora 1"
+      ],
+      "record": {
+        "singular": "Revisión",
+        "plural": "Revisiones",
+        "feminine": true
+      },
+      "inspection": {
+        "interval_setting": "printing_interval_minutes",
+        "slot_label": "time",
+        "initial_review": true,
+        "order_field": "order",
+        "order_noun": "pedido",
+        "order_noun_feminine": false
+      },
+      "header": [
+        {
+          "label": "Equipo",
+          "source": "equipment"
+        },
+        {
+          "label": "Grupo",
+          "source": "group"
+        },
+        {
+          "label": "Motivo",
+          "source": "review_reason"
+        },
+        {
+          "label": "Fecha y turno",
+          "source": "shift"
+        }
+      ],
+      "rules": [
+        {
+          "type": "inspection"
+        }
+      ],
+      "sections": [
+        {
+          "id": "order",
+          "name": "Pedido",
+          "type": "fields",
+          "fields": [
+            {
+              "id": "order",
+              "label": "No. de pedido",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "customer",
+              "label": "Cliente",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "ink_code",
+              "label": "Código de la tinta",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "ink_base",
+              "label": "Base de la tinta",
+              "type": "select",
+              "unit": "",
+              "required": true,
+              "visible": true,
+              "options": [
+                "Agua",
+                "Solvente"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "startup",
+          "name": "Arranque",
+          "type": "points",
+          "once_per": "order",
+          "fields": [
+            {
+              "id": "p1",
+              "label": "1. Clichés especificados en buen estado",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "p2",
+              "label": "2. Cliché limpio, sin residuos en hendiduras y relieves",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "p3",
+              "label": "3. Tintas dentro de caducidad (2 años)",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "p7",
+              "label": "7. Rodillos de impresora en buenas condiciones",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "p8",
+              "label": "8. Botones de arranque y paro en buenas condiciones",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "p10",
+              "label": "10. Mangueras para limpiar tinas en buenas condiciones",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "p11",
+              "label": "11. Ventilador de secado operando",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "p12",
+              "label": "12. Cantidad de tinta en el rodillo de goma",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "p13",
+              "label": "13. Información impresa letra por letra contra la especificación",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "p14",
+              "label": "14. Primeras 3 piezas impresas verificadas",
+              "required": true,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "measures",
+          "name": "Medidas",
+          "type": "measures",
+          "once_per": "order",
+          "fields": [
+            {
+              "id": "canvas",
+              "label": "5. Lienzo de tela",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": true,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/2"
+            },
+            {
+              "id": "zahn_cup",
+              "label": "6. Copa Zahn",
+              "type": "decimal",
+              "unit": "s",
+              "required": true,
+              "visible": true,
+              "min": 22,
+              "max": 26,
+              "mode": "range"
+            },
+            {
+              "id": "air_pressure",
+              "label": "9. Presión de aire",
+              "type": "decimal",
+              "unit": "bar",
+              "required": true,
+              "visible": true,
+              "min": 6,
+              "max": 8,
+              "mode": "range"
+            }
+          ]
+        },
+        {
+          "id": "critical",
+          "name": "Críticos",
+          "type": "points",
+          "skip_on_initial_review": true,
+          "fields": [
+            {
+              "id": "c15",
+              "label": "15. Sin desprendimiento de tinta ni contaminación",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "c16",
+              "label": "16. Información de acuerdo a la especificación",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "c17",
+              "label": "17. Imagen y logotipo del cliente",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "c18",
+              "label": "18. Ubicación de logotipos y centrado de la información",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "c19",
+              "label": "19. Ancho y largo del componente en especificación",
+              "required": true,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "release",
+          "name": "Liberación",
+          "type": "fields",
+          "once_per": "order",
+          "fields": [
+            {
+              "id": "supervisor_payroll",
+              "label": "Nómina del supervisor de Corte",
+              "type": "integer",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "quality_payroll",
+              "label": "Nómina del inspector de Calidad",
+              "type": "integer",
+              "unit": "",
+              "required": true,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "closing",
+          "name": "Cierre",
+          "type": "closing"
+        }
+      ]
+    },
+    {
+      "id": "violins_inspection",
+      "name": "Inspección Violines",
+      "short_name": "Inspección Violines",
+      "codes": {
+        "violins": "FCD-00220"
+      },
+      "active": true,
+      "kind": "inspection",
+      "equipment": [
+        "Violinera 1",
+        "Violinera 2"
+      ],
+      "record": {
+        "singular": "Revisión",
+        "plural": "Revisiones",
+        "feminine": true
+      },
+      "inspection": {
+        "interval_setting": "inspection_interval_minutes",
+        "slot_label": "range",
+        "initial_review": false,
+        "order_field": "order",
+        "order_noun": "orden",
+        "order_noun_feminine": true
+      },
+      "header": [
+        {
+          "label": "Equipo",
+          "source": "equipment"
+        },
+        {
+          "label": "Grupo",
+          "source": "group"
+        },
+        {
+          "label": "Motivo",
+          "source": "review_reason"
+        },
+        {
+          "label": "Fecha y turno",
+          "source": "shift"
+        }
+      ],
+      "rules": [
+        {
+          "type": "inspection"
+        }
+      ],
+      "sections": [
+        {
+          "id": "order",
+          "name": "Orden",
+          "type": "fields",
+          "fields": [
+            {
+              "id": "order",
+              "label": "Número de orden",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "material",
+              "label": "Descripción de material",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "lot",
+              "label": "Número de lote",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "area",
+          "name": "Área",
+          "type": "points",
+          "once_per": "shift",
+          "fields": [
+            {
+              "id": "a1",
+              "label": "Limpieza del área de trabajo",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "a2",
+              "label": "Funcionan botones de arranque y paros de emergencia",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "a3",
+              "label": "Funciona el extractor de humo",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "a4",
+              "label": "Funcionan los contadores",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "a5",
+              "label": "Guardas de protección en buen estado",
+              "required": true,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "measures",
+          "name": "Medidas",
+          "type": "measures",
+          "fields": [
+            {
+              "id": "width",
+              "label": "Ancho",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": true,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/4"
+            },
+            {
+              "id": "length",
+              "label": "Longitud",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": true,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/2"
+            },
+            {
+              "id": "mark_1",
+              "label": "Marca # 1",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": false,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/4"
+            },
+            {
+              "id": "mark_2",
+              "label": "Marca # 2",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": false,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/4"
+            },
+            {
+              "id": "mark_3",
+              "label": "Marca # 3",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": false,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/4"
+            },
+            {
+              "id": "mark_4",
+              "label": "Marca # 4",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": false,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/4"
+            },
+            {
+              "id": "mark_5",
+              "label": "Marca # 5",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": false,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/4"
+            },
+            {
+              "id": "mark_6",
+              "label": "Marca # 6",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": false,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/4"
+            }
+          ]
+        },
+        {
+          "id": "closing",
+          "name": "Cierre",
+          "type": "closing"
+        }
+      ]
+    },
+    {
+      "id": "linner_inspection",
+      "name": "Inspección Linner",
+      "short_name": "Inspección Linner",
+      "codes": {
+        "violins": "FCD-00221"
+      },
+      "active": true,
+      "kind": "inspection",
+      "equipment": [
+        "Linner 1"
+      ],
+      "record": {
+        "singular": "Revisión",
+        "plural": "Revisiones",
+        "feminine": true
+      },
+      "inspection": {
+        "interval_setting": "inspection_interval_minutes",
+        "slot_label": "range",
+        "initial_review": false,
+        "order_field": "order",
+        "order_noun": "orden",
+        "order_noun_feminine": true
+      },
+      "header": [
+        {
+          "label": "Equipo",
+          "source": "equipment"
+        },
+        {
+          "label": "Grupo",
+          "source": "group"
+        },
+        {
+          "label": "Motivo",
+          "source": "review_reason"
+        },
+        {
+          "label": "Fecha y turno",
+          "source": "shift"
+        }
+      ],
+      "rules": [
+        {
+          "type": "inspection"
+        }
+      ],
+      "sections": [
+        {
+          "id": "order",
+          "name": "Orden",
+          "type": "fields",
+          "fields": [
+            {
+              "id": "order",
+              "label": "Número de orden",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "material",
+              "label": "Descripción de material",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "gin",
+              "label": "GIN",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "visible": true
+            },
+            {
+              "id": "lot",
+              "label": "Número de lote",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "preparation",
+              "label": "Tipo de preparación",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "measures",
+          "name": "Medidas",
+          "type": "measures",
+          "fields": [
+            {
+              "id": "width",
+              "label": "Ancho",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": true,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/2"
+            },
+            {
+              "id": "length",
+              "label": "Longitud",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": true,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/2"
+            },
+            {
+              "id": "gusset",
+              "label": "Fuelle",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": true,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/2"
+            },
+            {
+              "id": "height_vc",
+              "label": "Altura V.C.",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": true,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/2"
+            },
+            {
+              "id": "spout_vc",
+              "label": "Spout plano V.C.",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": true,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/2"
+            },
+            {
+              "id": "height_vd",
+              "label": "Altura V.D.",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": true,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/2"
+            },
+            {
+              "id": "spout_vd",
+              "label": "Spout plano V.D.",
+              "type": "fraction",
+              "unit": "pulg",
+              "required": true,
+              "visible": true,
+              "mode": "specification",
+              "tolerance": "1/2"
+            }
+          ]
+        },
+        {
+          "id": "block",
+          "name": "Bloqueo",
+          "type": "points",
+          "fields": [
+            {
+              "id": "b1",
+              "label": "Linner libre de bloqueo",
+              "required": true,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "closing",
+          "name": "Cierre",
+          "type": "closing"
+        }
+      ]
+    }
+  ]
+}
