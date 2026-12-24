@@ -17,20 +17,18 @@ class Configuration {
         groups = _strings(j['groups']),
         settings = CaptureSettings(j['settings'] as Json),
         catalogs = {for (final e in (j['catalogs'] as Json).entries) e.key: Catalog.fromJson(e.key, e.value as Json)},
-        formats = _list(j['formats'], CaptureFormat.fromJson),
-        productionNotes = _strings((j['quick_notes'] as Json)['production']),
-        inspectionNotes = _strings((j['quick_notes'] as Json)['inspection']);
+        sapCodes = _list(j['sap_codes'], SapCode.fromJson),
+        formats = _list(j['formats'], CaptureFormat.fromJson);
 
   final List<WorkCenter> workCenters;
   final List<Shift> shifts;
   final List<String> groups;
   final CaptureSettings settings;
   final Map<String, Catalog> catalogs;
-  final List<CaptureFormat> formats;
 
-  /// Frases rápidas para las observaciones.
-  final List<String> productionNotes;
-  final List<String> inspectionNotes;
+  /// Catálogo SAP. Crece al leer una etiqueta o usar un código nuevo.
+  final List<SapCode> sapCodes;
+  final List<CaptureFormat> formats;
 
   List<CaptureFormat> activeFormats(String workCenterId) =>
       [for (final f in formats) if (f.active && f.codes.containsKey(workCenterId)) f];
@@ -62,21 +60,33 @@ class Shift {
   final String end;
 }
 
-/// Límites e interruptores de captura.
+class SapCode {
+  const SapCode(this.code, this.description, this.unit);
+  SapCode.fromJson(Json j) : this(j['code'] as String, j['description'] as String, j['unit'] as String);
+
+  final String code;
+  final String description;
+  final String unit;
+
+  /// «2W04M20000PW · LY».
+  String get summary => [if (description.isNotEmpty) description, if (unit.isNotEmpty) unit].join(' · ');
+}
+
+/// Interruptores de captura.
 class CaptureSettings {
   CaptureSettings(this._values);
   final Json _values;
 
-  num number(String key) => _values[key] as num;
-
   bool get usePreviousValues => _values['use_previous_values'] as bool;
   bool get requireCompleteRecord => _values['require_complete_record'] as bool;
   bool get requirePayrollOnOpen => _values['require_payroll_on_open'] as bool;
-  bool get requireInspectionNotes => _values['require_inspection_notes'] as bool;
   bool get keyboardOnLeft => _values['keyboard_side'] != 'right';
 }
 
-/// Catálogo de claves que se capturan con kg u horas.
+/// Frases rápidas para las observaciones generales.
+const notesCatalogId = 'notes';
+
+/// Catálogo de claves: desperdicio, rechazo, tiempo muerto y observaciones.
 class Catalog {
   Catalog.fromJson(this.id, Json j)
       : name = j['name'] as String,
@@ -111,6 +121,26 @@ class CatalogKey {
 
 enum FormatKind { production, inspection }
 
+/// Cómo se contestan los puntos de un formato.
+enum AnswerSet {
+  verification('Conforme', 'No conforme'),
+  cleaning('Realizada', 'No realizada');
+
+  const AnswerSet(this.good, this.bad);
+  final String good;
+  final String bad;
+}
+
+/// Estado de la máquina en una revisión. Si no captura, se guarda vacía.
+class Disposition {
+  Disposition.fromJson(Json j)
+      : label = j['label'] as String,
+        captures = j['captures'] as bool;
+
+  final String label;
+  final bool captures;
+}
+
 class CaptureFormat {
   CaptureFormat.fromJson(Json j)
       : id = j['id'] as String,
@@ -121,13 +151,14 @@ class CaptureFormat {
         kind = FormatKind.values.byName(j['kind'] as String),
         equipment = _strings(j['equipment']),
         noun = RecordNoun.fromJson(j['record'] as Json),
+        frequency = j['frequency'] as String?,
+        orderField = j['order_field'] as String?,
+        answers = AnswerSet.values.byName(j['answers'] as String? ?? 'verification'),
+        dispositions = _list(j['dispositions'], Disposition.fromJson),
         inspection = j['inspection'] == null ? null : InspectionPlan.fromJson(j['inspection'] as Json),
         header = _list(j['header'], HeaderItem.fromJson),
         rules = _list(j['rules'], FormatRule.fromJson),
-        sections = [
-          for (final s in _list(j['sections'], FormatSection.fromJson))
-            if (!s.hasFields || s.fields.isNotEmpty) s,
-        ];
+        sections = _list(j['sections'], FormatSection.fromJson);
 
   final String id;
   final String name;
@@ -141,15 +172,40 @@ class CaptureFormat {
   /// Equipos propios del formato; vacío usa los del centro de trabajo.
   final List<String> equipment;
   final RecordNoun noun;
+
+  /// Cada cuánto se llena, cuando no sale del intervalo ni del registro.
+  final String? frequency;
+
+  /// Campo de la orden: mientras no cambie, se conserva su código SAP y, en
+  /// las inspecciones, todos sus datos.
+  final String? orderField;
+  final AnswerSet answers;
+  final List<Disposition> dispositions;
   final InspectionPlan? inspection;
   final List<HeaderItem> header;
   final List<FormatRule> rules;
 
-  /// Solo secciones con algo visible.
+  /// Todas las secciones. Las que tocan a un registro salen de [sectionsFor].
   final List<FormatSection> sections;
 
   bool get isInspection => inspection != null;
-  FormatSection section(String id) => sections.firstWhere((s) => s.id == id, orElse: () => sections.first);
+
+  /// Una captura por máquina o área, en vez de por hora.
+  bool get byUnit => inspection?.units.isNotEmpty ?? false;
+
+  /// Secciones con algo que llenar en la unidad [unit].
+  List<FormatSection> sectionsFor(String unit) => [
+        for (final s in sections)
+          if (!s.hasFields)
+            s
+          else if (s.fields.where((f) => f.appliesTo(unit)).toList() case final fields when fields.isNotEmpty)
+            s.withFields(fields),
+      ];
+
+  String fieldLabel(String id) => sections.expand((s) => s.fields).firstWhere((f) => f.id == id).label;
+
+  FormatField? get sapField =>
+      sections.expand((s) => s.fields).where((f) => f.type == FieldType.sap).firstOrNull;
 }
 
 /// Cómo se llama cada registro: rollo, actividad, kit o revisión.
@@ -179,22 +235,20 @@ class RecordNoun {
 /// Cómo se reparten las revisiones de una inspección en el turno.
 class InspectionPlan {
   InspectionPlan.fromJson(Json j)
-      : intervalSetting = j['interval_setting'] as String,
+      : units = _strings(j['units']),
+        intervalMinutes = j['interval_minutes'] as int? ?? 0,
         labelAsRange = j['slot_label'] == 'range',
-        initialReview = j['initial_review'] as bool,
-        orderField = j['order_field'] as String,
-        orderNoun = j['order_noun'] as String,
-        orderNounFeminine = j['order_noun_feminine'] as bool;
+        initialReview = j['initial_review'] as bool? ?? false,
+        orderNoun = j['order_noun'] as String? ?? 'orden',
+        orderNounFeminine = j['order_noun_feminine'] as bool? ?? true;
 
-  /// Llave del ajuste con los minutos entre revisiones.
-  final String intervalSetting;
+  /// Máquinas o áreas por revisar una vez en el turno; vacío va por hora.
+  final List<String> units;
+  final int intervalMinutes;
 
   /// true: «06 a 07», una por intervalo. false: «08:00», al cumplirse.
   final bool labelAsRange;
   final bool initialReview;
-
-  /// Campo de la orden: mientras no cambie, se heredan sus datos.
-  final String orderField;
   final String orderNoun;
   final bool orderNounFeminine;
 }
@@ -205,20 +259,36 @@ enum HeaderSource {
   equipment,
   group,
   shift,
-  reviewReason;
+  reviewReason,
 
-  static HeaderSource parse(String v) => v == 'review_reason' ? reviewReason : values.byName(v);
+  /// Código SAP capturado en el registro.
+  sapCode,
+
+  /// Unidades capturadas de las que tocan en el turno.
+  progress;
+
+  static HeaderSource parse(String v) => switch (v) {
+        'review_reason' => reviewReason,
+        'sap_code' => sapCode,
+        _ => values.byName(v),
+      };
 }
 
 class HeaderItem {
   HeaderItem.fromJson(Json j)
-      : label = j['label'] as String,
+      : id = j['id'] as String,
+        label = j['label'] as String,
         source = HeaderSource.parse(j['source'] as String),
-        value = j['value'] as String? ?? '';
+        value = j['value'] as String? ?? '',
+        editable = j['editable'] as bool? ?? false;
 
+  final String id;
   final String label;
   final HeaderSource source;
   final String value;
+
+  /// Se corrige con el teclado y se guarda con cada registro.
+  final bool editable;
 }
 
 enum RuleType {
@@ -248,14 +318,18 @@ class FormatRule {
         catalog = j['catalog'] as String? ?? '',
         field = (j['field'] ?? j['base_field'] ?? '') as String,
         otherField = j['other_field'] as String? ?? '',
-        limitSetting = j['limit_setting'] as String? ?? '';
+        limit = j['limit'] as num? ?? 0,
+        requiresNotes = j['requires_notes'] as bool? ?? false;
 
   final RuleType type;
   final String name;
   final String catalog;
   final String field;
   final String otherField;
-  final String limitSetting;
+  final num limit;
+
+  /// Al pasar el límite pide observaciones.
+  final bool requiresNotes;
 }
 
 enum SectionType {
@@ -280,7 +354,21 @@ class FormatSection {
         fields = [for (final f in _list(j['fields'], FormatField.fromJson)) if (f.visible) f],
         catalogs = _strings(j['catalogs']),
         oncePer = j['once_per'] == null ? null : OncePer.values.byName(j['once_per'] as String),
-        skipOnInitialReview = j['skip_on_initial_review'] as bool? ?? false;
+        skipOnInitialReview = j['skip_on_initial_review'] as bool? ?? false,
+        quickFill = j['quick_fill'] as bool? ?? false,
+        rememberSpecification = j['remember_specification'] as bool? ?? false;
+
+  FormatSection._(FormatSection s, this.fields)
+      : id = s.id,
+        name = s.name,
+        type = s.type,
+        catalogs = s.catalogs,
+        oncePer = s.oncePer,
+        skipOnInitialReview = s.skipOnInitialReview,
+        quickFill = s.quickFill,
+        rememberSpecification = s.rememberSpecification;
+
+  FormatSection withFields(List<FormatField> fields) => FormatSection._(this, fields);
 
   final String id;
   final String name;
@@ -292,6 +380,12 @@ class FormatSection {
   final OncePer? oncePer;
   final bool skipOnInitialReview;
 
+  /// Ofrece marcar todos los puntos como conformes de un toque.
+  final bool quickFill;
+
+  /// Las medidas específicas se recuerdan por código SAP.
+  final bool rememberSpecification;
+
   bool get hasFields => type != SectionType.catalogKeys && type != SectionType.closing;
 }
 
@@ -302,6 +396,7 @@ enum FieldType {
   time('Hora (24 h)'),
   text('Texto y números'),
   select('Selección'),
+  sap('Código SAP'),
   point('Conforme / No conforme');
 
   const FieldType(this.label);
@@ -323,7 +418,14 @@ class FormatField {
         options = _strings(j['options']),
         tolerance = j['tolerance'] as String? ?? '0',
         fixedRange = j['mode'] == 'range',
-        copyable = j['copyable'] as bool? ?? true;
+        copyable = j['copyable'] as bool? ?? true,
+        sameAs = j['same_as'] as String?,
+        remembered = j['remembered'] as bool? ?? false,
+        sapDescription = j['sap_description'] as bool? ?? false,
+        labelData = j['label_data'] as String?,
+        detail = j['detail'] as String? ?? '',
+        _onlyUnits = _strings(j['only_units']),
+        _exceptUnits = _strings(j['except_units']);
 
   final String id;
   final String label;
@@ -343,6 +445,27 @@ class FormatField {
 
   /// Los folios no se copian con «Usar valores anteriores».
   final bool copyable;
+
+  /// Se llena solo con el valor de este otro campo; no se teclea.
+  final String? sameAs;
+
+  /// Se recuerda por código SAP, como las medidas específicas.
+  final bool remembered;
+
+  /// Toma la descripción del código SAP elegido.
+  final bool sapDescription;
+
+  /// Dato de la etiqueta del rollo que lo llena al escanear.
+  final String? labelData;
+
+  /// Quién lo hace y con qué, en las actividades de limpieza.
+  final String detail;
+  final List<String> _onlyUnits;
+  final List<String> _exceptUnits;
+
+  bool get automatic => sameAs != null;
+  bool appliesTo(String unit) =>
+      (_onlyUnits.isEmpty || _onlyUnits.contains(unit)) && !_exceptUnits.contains(unit);
 
   /// Etiqueta sin el número de punto del formato («6. Copa Zahn»).
   String get plainLabel => label.replaceFirst(RegExp(r'^\d+\. '), '');

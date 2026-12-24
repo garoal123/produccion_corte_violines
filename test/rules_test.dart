@@ -8,6 +8,8 @@ import 'package:production_capture/models/configuration.dart';
 
 import 'helpers.dart';
 
+FormatSection sectionOf(CaptureFormat f, String id) => f.sections.firstWhere((s) => s.id == id);
+
 void main() {
   final shift = demoShift();
 
@@ -75,7 +77,7 @@ void main() {
 
     test('el turno 3 cruza la medianoche', () {
       final f = formatOf(shift, 'violins_inspection');
-      final s = InspectionSchedule(f, shift.configuration.shifts.last, shift.configuration.settings);
+      final s = InspectionSchedule(f, shift.configuration.shifts.last);
       expect(s.slots.first.label, '21:30');
       expect(s.slots.last.label, '05:30');
     });
@@ -83,7 +85,7 @@ void main() {
     test('tolerancia ± y rango fijo', () {
       final f = formatOf(shift, 'printing_check');
       final checker = shift.checkerFor(f);
-      final fields = f.section('measures').fields;
+      final fields = sectionOf(f, 'measures').fields;
       MeasureResult m(int i, String actual) =>
           checker.measure(fields[i], CaptureRecord()..specification['canvas'] = '42'..actual[fields[i].id] = actual);
       expect(m(0, '42 1/2').state, MeasureState.inside);
@@ -102,26 +104,94 @@ void main() {
       expect(r.values['customer'], 'Cliente de ejemplo');
       expect(r.specification['canvas'], '42');
       expect(s.reason(r, saved), 'Revisión periódica');
-      expect(s.done(f.section('startup'), r, saved), isNotNull);
+      expect(s.done(sectionOf(f, 'startup'), r, saved), isNotNull);
       r.values['order'] = 'P-2';
       s.inherit(r, saved);
       expect(r.values, {'order': 'P-2'});
       expect(s.reason(r, saved), 'Cambio de pedido');
-      expect(s.done(f.section('startup'), r, saved), isNull);
+      expect(s.done(sectionOf(f, 'startup'), r, saved), isNull);
     });
 
     test('los críticos no se piden en la revisión de inicio', () {
       final f = formatOf(shift, 'printing_check');
       final s = shift.checkerFor(f).schedule!;
-      expect(s.done(f.section('critical'), CaptureRecord(slot: initialSlotId), [])!.notApplicable, isTrue);
-      expect(s.done(f.section('critical'), CaptureRecord(slot: '480'), []), isNull);
+      expect(s.done(sectionOf(f, 'critical'), CaptureRecord(slot: initialSlotId), [])!.notApplicable, isTrue);
+      expect(s.done(sectionOf(f, 'critical'), CaptureRecord(slot: '480'), []), isNull);
+    });
+  });
+
+  group('Limpieza por máquina', () {
+    final f = formatOf(shift, 'cutting_cleaning');
+    final checker = shift.checkerFor(f);
+    List<String> sections(String unit) => [for (final s in f.sectionsFor(unit)) s.id];
+
+    test('una captura por máquina, cada una con sus actividades', () {
+      expect(checker.schedule!.nextSlot([]), 'Cortadora 1');
+      expect(checker.schedule!.nextSlot([CaptureRecord(slot: 'Cortadora 1')]), 'Cortadora 2');
+      expect(sections('Cortadora 1'), ['machine_area', 'closing']);
+      expect(sections('Impresora 1'), contains('printing_annex'));
+      expect(sections('Pasillos'), ['aisles', 'closing']);
+    });
+
+    test('pide todas las actividades y «No realizada» alerta', () {
+      final r = CaptureRecord(slot: 'Pasillos');
+      expect(checker.missing(r, []).single.text, '1 punto de Pasillos');
+      r.points['c10'] = PointAnswer.nonconforming;
+      expect(checker.missing(r, []), isEmpty);
+      expect(checker.hasAlert(r, []), isTrue);
+    });
+  });
+
+  test('con paro de producción se guarda sin captura ni alertas', () {
+    final f = formatOf(shift, 'printing_check');
+    final checker = shift.checkerFor(f);
+    final r = CaptureRecord(slot: '720');
+    expect(checker.missing(r, []), isNotEmpty);
+    r.disposition = 'Paro de producción';
+    expect(checker.missing(r, []), isEmpty);
+    expect(checker.evaluate(r, []), isEmpty);
+    // Tampoco cuenta como revisión previa.
+    expect(checker.schedule!.previous(CaptureRecord(slot: '840'), [r]), isEmpty);
+  });
+
+  group('Código SAP', () {
+    final f = formatOf(shift, 'violins_inspection');
+
+    test('busca por número o descripción', () {
+      final sap = demoShift().sap;
+      expect(sap.search('14832').single.code, '1000014832');
+      expect(sap.search('refino').single.code, '1000014749');
+      expect(sap.search(''), hasLength(6));
+    });
+
+    test('al elegirlo llena la descripción y lo recordado; al cambiarlo, limpia', () {
+      final sap = demoShift().sap;
+      final r = CaptureRecord();
+      sap.choose(f, r, '1000014832');
+      expect(r.values['material'], 'NT09504AC SS 1.85MTS SIN LINER');
+      expect(r.specification['length'], '52');
+      sap.choose(f, r, '1000014890');
+      expect(r.specification['length'], '48');
+      sap.choose(f, r, '1000014749');
+      expect(r.specification, isEmpty);
+    });
+
+    test('recuerda las medidas que se capturaron con un código', () {
+      final sap = demoShift().sap;
+      final r = CaptureRecord();
+      sap.choose(f, r, '1000014749');
+      r.specification['width'] = '7';
+      sap.remember(f, r, '18 dic 2026');
+      final next = CaptureRecord();
+      sap.choose(f, next, '1000014749');
+      expect(next.specification['width'], '7');
     });
   });
 
   test('cada formato trae su código por centro', () {
     expect({for (final f in shift.configuration.formats) ...f.codes.values}, {
-      'FCD-00198', 'FCD-00377', 'FCD-00247', 'FCD-00236', 'FCD-00477', 'FCD-00220', 'FCD-00221', //
+      'FCD-00198', 'FCD-00377', 'FCD-00247', 'FCD-00236', 'FCD-00214', 'FCD-00477', 'FCD-00220', 'FCD-00221', //
     });
-    expect(shift.configuration.formats.map((f) => f.kind).where((k) => k == FormatKind.inspection), hasLength(3));
+    expect(shift.configuration.formats.map((f) => f.kind).where((k) => k == FormatKind.inspection), hasLength(4));
   });
 }

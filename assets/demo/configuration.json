@@ -46,31 +46,10 @@
     "C"
   ],
   "settings": {
-    "waste_max_pct": 3,
-    "reject_max_pct": 2,
-    "yards_tolerance_pct": 2,
-    "downtime_max_minutes": 30,
-    "inspection_interval_minutes": 60,
-    "printing_interval_minutes": 120,
     "use_previous_values": true,
     "require_complete_record": true,
     "require_payroll_on_open": true,
-    "require_inspection_notes": true,
     "keyboard_side": "left"
-  },
-  "quick_notes": {
-    "production": [
-      "Se avisó al mecánico del turno",
-      "Se ajustó en sitio",
-      "Rollo con defecto de origen",
-      "Se separó el material para Calidad"
-    ],
-    "inspection": [
-      "Se ajustó en sitio",
-      "Se avisó al supervisor",
-      "Se separó el material para Calidad",
-      "Se detuvo el equipo para corregir"
-    ]
   },
   "catalogs": {
     "waste": {
@@ -326,8 +305,96 @@
           ]
         }
       ]
+    },
+    "notes": {
+      "name": "Observaciones",
+      "unit": "",
+      "keys": [
+        {
+          "code": "01",
+          "description": "Falla mecánica",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "02",
+          "description": "Falla eléctrica",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "03",
+          "description": "Material con desviación",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        },
+        {
+          "code": "04",
+          "description": "Aprobación de calidad",
+          "active": true,
+          "requires_comment": false,
+          "work_centers": [
+            "cutting",
+            "violins"
+          ]
+        }
+      ]
     }
   },
+  "sap_codes": [
+    {
+      "code": "3000010845",
+      "description": "2W04M20000PW",
+      "unit": "LY"
+    },
+    {
+      "code": "1000014749",
+      "description": "NT09945AD REFINO SIN LINER",
+      "unit": "EA"
+    },
+    {
+      "code": "1000014825",
+      "description": "NT09542AC SS 1.6 MTS CON LINER",
+      "unit": "EA"
+    },
+    {
+      "code": "1000014828",
+      "description": "NT50060AA SS 1.60MTS SIN LINER",
+      "unit": "EA"
+    },
+    {
+      "code": "1000014832",
+      "description": "NT09504AC SS 1.85MTS SIN LINER",
+      "unit": "EA"
+    },
+    {
+      "code": "1000014890",
+      "description": "NT50061AA SS 1.85MTS SIN LINER",
+      "unit": "EA"
+    },
+    {
+      "code": "1000015030",
+      "description": "NT50061AA SS1.85MTS SIN LINER /RECICLADO",
+      "unit": "EA"
+    },
+    {
+      "code": "1000015723",
+      "description": "N00246AA-LINER 39X39X139",
+      "unit": "KG"
+    }
+  ],
   "formats": [
     {
       "id": "cutting_production",
@@ -338,6 +405,7 @@
       },
       "active": true,
       "kind": "production",
+      "equipment": [],
       "record": {
         "singular": "Rollo",
         "plural": "Rollos",
@@ -346,21 +414,24 @@
       },
       "header": [
         {
+          "id": "order",
           "label": "Orden de producción",
           "source": "fixed",
           "value": "OP-48213"
         },
         {
+          "id": "component",
           "label": "Componente",
           "source": "fixed",
           "value": "Cuerpo 42 pulg"
         },
         {
+          "id": "fabric_code",
           "label": "Código de tela",
-          "source": "fixed",
-          "value": "TL-1180"
+          "source": "sap_code"
         },
         {
+          "id": "shift",
           "label": "Fecha y turno",
           "source": "shift"
         }
@@ -371,21 +442,24 @@
           "name": "Desperdicio contra kg de entrada",
           "catalog": "waste",
           "base_field": "input_kg",
-          "limit_setting": "waste_max_pct"
+          "limit": 3,
+          "requires_notes": true
         },
         {
           "type": "catalog_percent",
           "name": "Rechazo contra kg de entrada",
           "catalog": "reject",
           "base_field": "input_kg",
-          "limit_setting": "reject_max_pct"
+          "limit": 2,
+          "requires_notes": true
         },
         {
           "type": "percent_difference",
           "name": "Diferencia de yardas",
-          "field": "roll_yards",
-          "other_field": "actual_yards",
-          "limit_setting": "yards_tolerance_pct"
+          "field": "actual_yards",
+          "other_field": "roll_yards",
+          "limit": 2,
+          "requires_notes": true
         }
       ],
       "sections": [
@@ -398,10 +472,18 @@
               "id": "roll_folio",
               "label": "Folio de rollo",
               "type": "text",
-              "unit": "",
               "required": true,
               "visible": true,
-              "copyable": false
+              "copyable": false,
+              "label_data": "lot"
+            },
+            {
+              "id": "sap_code",
+              "label": "Código SAP del rollo",
+              "type": "sap",
+              "required": false,
+              "visible": true,
+              "label_data": "code"
             },
             {
               "id": "input_kg",
@@ -411,7 +493,8 @@
               "required": true,
               "visible": true,
               "min": 1,
-              "max": 400
+              "max": 400,
+              "label_data": "net_weight"
             },
             {
               "id": "roll_yards",
@@ -421,7 +504,8 @@
               "required": false,
               "visible": true,
               "min": 1,
-              "max": 3000
+              "max": 50000,
+              "label_data": "length_yards"
             },
             {
               "id": "actual_yards",
@@ -431,7 +515,14 @@
               "required": true,
               "visible": true,
               "min": 1,
-              "max": 3000
+              "max": 50000
+            },
+            {
+              "id": "roll_of",
+              "label": "Rollo de",
+              "type": "text",
+              "required": false,
+              "visible": false
             }
           ]
         },
@@ -471,10 +562,9 @@
               "id": "return_folio",
               "label": "Folio de devolución",
               "type": "text",
-              "unit": "",
               "required": false,
               "visible": true,
-              "copyable": false
+              "same_as": "roll_folio"
             },
             {
               "id": "returned_yards",
@@ -484,7 +574,7 @@
               "required": false,
               "visible": true,
               "min": 0,
-              "max": 3000
+              "max": 50000
             },
             {
               "id": "returned_kg",
@@ -524,26 +614,32 @@
       },
       "active": true,
       "kind": "production",
+      "equipment": [],
       "record": {
         "singular": "Actividad",
         "plural": "Actividades",
         "feminine": true
       },
+      "order_field": "order",
       "header": [
         {
+          "id": "equipment",
           "label": "Equipo",
           "source": "equipment"
         },
         {
+          "id": "order",
           "label": "Orden de producción",
           "source": "fixed",
           "value": "OP-48213"
         },
         {
+          "id": "shift",
           "label": "Fecha y turno",
           "source": "shift"
         },
         {
+          "id": "group",
           "label": "Grupo",
           "source": "group"
         }
@@ -553,7 +649,8 @@
           "type": "catalog_minutes",
           "name": "Tiempo muerto del registro",
           "catalog": "downtime",
-          "limit_setting": "downtime_max_minutes"
+          "limit": 30,
+          "requires_notes": true
         },
         {
           "type": "time_order",
@@ -572,15 +669,20 @@
               "id": "order",
               "label": "Orden de producción",
               "type": "text",
-              "unit": "",
               "required": true,
+              "visible": true
+            },
+            {
+              "id": "sap_code",
+              "label": "Código SAP",
+              "type": "sap",
+              "required": false,
               "visible": true
             },
             {
               "id": "activity",
               "label": "Actividad",
               "type": "text",
-              "unit": "",
               "required": true,
               "visible": true
             },
@@ -602,13 +704,13 @@
               "required": false,
               "visible": true,
               "min": 1,
-              "max": 5000
+              "max": 5000,
+              "remembered": true
             },
             {
               "id": "start_time",
               "label": "Hora de inicio",
               "type": "time",
-              "unit": "",
               "required": true,
               "visible": true
             },
@@ -616,7 +718,6 @@
               "id": "end_time",
               "label": "Hora de término",
               "type": "time",
-              "unit": "",
               "required": true,
               "visible": true
             }
@@ -673,6 +774,7 @@
       },
       "active": true,
       "kind": "production",
+      "equipment": [],
       "record": {
         "singular": "Kit",
         "plural": "Kits",
@@ -681,24 +783,32 @@
       },
       "header": [
         {
+          "id": "order",
           "label": "Orden de producción",
           "source": "fixed",
-          "value": "OP-48190"
+          "value": "OP-48190",
+          "editable": true
         },
         {
+          "id": "customer",
           "label": "Cliente",
           "source": "fixed",
-          "value": "Cliente de ejemplo"
+          "value": "Cliente de ejemplo",
+          "editable": true
         },
         {
+          "id": "order_quantity",
           "label": "Cantidad de la orden",
           "source": "fixed",
-          "value": "12,000 pzas"
+          "value": "12,000 pzas",
+          "editable": true
         },
         {
+          "id": "shipping_date",
           "label": "Fecha de embarque",
           "source": "fixed",
-          "value": "22 dic 2026"
+          "value": "22 dic 2026",
+          "editable": true
         }
       ],
       "rules": [],
@@ -709,10 +819,16 @@
           "type": "fields",
           "fields": [
             {
+              "id": "sap_code",
+              "label": "Código SAP",
+              "type": "sap",
+              "required": false,
+              "visible": true
+            },
+            {
               "id": "kit_number",
               "label": "Número de kit",
               "type": "integer",
-              "unit": "",
               "required": true,
               "visible": true,
               "min": 1,
@@ -723,7 +839,6 @@
               "id": "kit_folio",
               "label": "Folio del kit",
               "type": "text",
-              "unit": "",
               "required": true,
               "visible": true,
               "copyable": false
@@ -742,7 +857,6 @@
               "id": "sewing_line",
               "label": "Módulo o línea de Costura",
               "type": "text",
-              "unit": "",
               "required": false,
               "visible": true
             },
@@ -750,10 +864,8 @@
               "id": "label_folios",
               "label": "Folios de etiqueta",
               "type": "text",
-              "unit": "",
               "required": false,
-              "visible": true,
-              "copyable": false
+              "visible": true
             }
           ]
         },
@@ -766,7 +878,6 @@
               "id": "delivered_by",
               "label": "Nómina de quien entrega (Corte)",
               "type": "integer",
-              "unit": "",
               "required": true,
               "visible": true
             },
@@ -774,7 +885,6 @@
               "id": "received_by",
               "label": "Nómina de quien recibe (Costura)",
               "type": "integer",
-              "unit": "",
               "required": true,
               "visible": true
             },
@@ -782,7 +892,6 @@
               "id": "accessories",
               "label": "Accesorios",
               "type": "select",
-              "unit": "",
               "required": true,
               "visible": true,
               "options": [
@@ -817,28 +926,47 @@
         "plural": "Revisiones",
         "feminine": true
       },
+      "order_field": "order",
       "inspection": {
-        "interval_setting": "printing_interval_minutes",
+        "interval_minutes": 120,
         "slot_label": "time",
         "initial_review": true,
-        "order_field": "order",
         "order_noun": "pedido",
         "order_noun_feminine": false
       },
+      "answers": "verification",
+      "dispositions": [
+        {
+          "label": "Producción en curso",
+          "captures": true
+        },
+        {
+          "label": "Paro de producción",
+          "captures": false
+        },
+        {
+          "label": "Falta de órdenes",
+          "captures": false
+        }
+      ],
       "header": [
         {
+          "id": "equipment",
           "label": "Equipo",
           "source": "equipment"
         },
         {
+          "id": "group",
           "label": "Grupo",
           "source": "group"
         },
         {
+          "id": "review_reason",
           "label": "Motivo",
           "source": "review_reason"
         },
         {
+          "id": "shift",
           "label": "Fecha y turno",
           "source": "shift"
         }
@@ -858,15 +986,20 @@
               "id": "order",
               "label": "No. de pedido",
               "type": "text",
-              "unit": "",
               "required": true,
+              "visible": true
+            },
+            {
+              "id": "sap_code",
+              "label": "Código SAP",
+              "type": "sap",
+              "required": false,
               "visible": true
             },
             {
               "id": "customer",
               "label": "Cliente",
               "type": "text",
-              "unit": "",
               "required": true,
               "visible": true
             },
@@ -874,21 +1007,21 @@
               "id": "ink_code",
               "label": "Código de la tinta",
               "type": "text",
-              "unit": "",
               "required": true,
-              "visible": true
+              "visible": true,
+              "remembered": true
             },
             {
               "id": "ink_base",
               "label": "Base de la tinta",
               "type": "select",
-              "unit": "",
               "required": true,
               "visible": true,
               "options": [
                 "Agua",
                 "Solvente"
-              ]
+              ],
+              "remembered": true
             }
           ]
         },
@@ -965,6 +1098,7 @@
           "name": "Medidas",
           "type": "measures",
           "once_per": "order",
+          "remember_specification": true,
           "fields": [
             {
               "id": "canvas",
@@ -973,8 +1107,8 @@
               "unit": "pulg",
               "required": true,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/2"
+              "tolerance": "1/2",
+              "mode": "specification"
             },
             {
               "id": "zahn_cup",
@@ -1005,6 +1139,7 @@
           "name": "Críticos",
           "type": "points",
           "skip_on_initial_review": true,
+          "quick_fill": true,
           "fields": [
             {
               "id": "c15",
@@ -1048,7 +1183,6 @@
               "id": "supervisor_payroll",
               "label": "Nómina del supervisor de Corte",
               "type": "integer",
-              "unit": "",
               "required": true,
               "visible": true
             },
@@ -1056,9 +1190,192 @@
               "id": "quality_payroll",
               "label": "Nómina del inspector de Calidad",
               "type": "integer",
-              "unit": "",
               "required": true,
               "visible": true
+            }
+          ]
+        },
+        {
+          "id": "closing",
+          "name": "Cierre",
+          "type": "closing"
+        }
+      ]
+    },
+    {
+      "id": "cutting_cleaning",
+      "name": "Programa maestro de limpieza Corte",
+      "short_name": "Limpieza Corte",
+      "codes": {
+        "cutting": "FCD-00214"
+      },
+      "active": true,
+      "kind": "inspection",
+      "equipment": [],
+      "record": {
+        "singular": "Limpieza",
+        "plural": "Limpiezas",
+        "feminine": true
+      },
+      "frequency": "por máquina y turno",
+      "inspection": {
+        "units": [
+          "Cortadora 1",
+          "Cortadora 2",
+          "Cortadora 3",
+          "Impresora 1",
+          "Pasillos"
+        ]
+      },
+      "answers": "cleaning",
+      "header": [
+        {
+          "id": "area",
+          "label": "Área",
+          "source": "fixed",
+          "value": "Corte e impresión"
+        },
+        {
+          "id": "group",
+          "label": "Grupo",
+          "source": "group"
+        },
+        {
+          "id": "progress",
+          "label": "Avance",
+          "source": "progress"
+        },
+        {
+          "id": "shift",
+          "label": "Fecha y turno",
+          "source": "shift"
+        }
+      ],
+      "rules": [
+        {
+          "type": "inspection"
+        }
+      ],
+      "sections": [
+        {
+          "id": "machine_area",
+          "name": "Área y máquina",
+          "type": "points",
+          "fields": [
+            {
+              "id": "c1",
+              "label": "Área de rollos y tarimas: acomodar, barrer y levantar la basura",
+              "required": true,
+              "visible": true,
+              "detail": "Auxiliar · escoba y recogedor",
+              "except_units": [
+                "Pasillos"
+              ]
+            },
+            {
+              "id": "c2",
+              "label": "Portarrollos y pisos: retirar polvo y contaminantes",
+              "required": true,
+              "visible": true,
+              "detail": "Auxiliar · trapo, escoba y recogedor",
+              "except_units": [
+                "Impresora 1",
+                "Pasillos"
+              ]
+            },
+            {
+              "id": "c3",
+              "label": "Máquina: retirar polvo en estructura, campana extractora, rodillos y cuchilla",
+              "required": true,
+              "visible": true,
+              "detail": "Operador · mop, escoba, trapo y cepillo de alambre",
+              "except_units": [
+                "Pasillos"
+              ]
+            },
+            {
+              "id": "c4",
+              "label": "Mesas de tendido: retirar polvo, cintas y etiquetas adheridas",
+              "required": true,
+              "visible": true,
+              "detail": "Auxiliar · trapo",
+              "except_units": [
+                "Pasillos"
+              ]
+            },
+            {
+              "id": "c5",
+              "label": "Producto terminado y rollos bastillados: acomodar, barrer y recoger basura",
+              "required": true,
+              "visible": true,
+              "detail": "Auxiliar · escoba y recogedor",
+              "except_units": [
+                "Pasillos"
+              ]
+            },
+            {
+              "id": "c6",
+              "label": "Mesa de documentos: organizar y retirar obsoletos",
+              "required": true,
+              "visible": true,
+              "detail": "Operador · al iniciar turno",
+              "except_units": [
+                "Pasillos"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "printing_annex",
+          "name": "Anexo impresión",
+          "type": "points",
+          "fields": [
+            {
+              "id": "c7",
+              "label": "Estante de tintas: ordenar, identificar y retirar material obsoleto",
+              "required": true,
+              "visible": true,
+              "detail": "Operador · etiquetas y trapo",
+              "only_units": [
+                "Impresora 1"
+              ]
+            },
+            {
+              "id": "c8",
+              "label": "Área de placas: limpieza, acomodo e identificación",
+              "required": true,
+              "visible": true,
+              "detail": "Operador · trapo",
+              "only_units": [
+                "Impresora 1"
+              ]
+            },
+            {
+              "id": "c9",
+              "label": "Trapos y residuos: limpiar y colocar trapos sucios en su contenedor",
+              "required": true,
+              "visible": true,
+              "detail": "Operador · trapo y mechudo",
+              "only_units": [
+                "Impresora 1"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "aisles",
+          "name": "Pasillos",
+          "type": "points",
+          "fields": [
+            {
+              "id": "c10",
+              "label": "Pasillos, carros kit y tarimas: barrer y acomodar",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de materiales · mop, escoba y recogedor",
+              "only_units": [
+                "Pasillos"
+              ]
             }
           ]
         },
@@ -1087,28 +1404,33 @@
         "plural": "Revisiones",
         "feminine": true
       },
+      "order_field": "order",
       "inspection": {
-        "interval_setting": "inspection_interval_minutes",
+        "interval_minutes": 60,
         "slot_label": "range",
         "initial_review": false,
-        "order_field": "order",
         "order_noun": "orden",
         "order_noun_feminine": true
       },
+      "answers": "verification",
       "header": [
         {
+          "id": "equipment",
           "label": "Equipo",
           "source": "equipment"
         },
         {
+          "id": "group",
           "label": "Grupo",
           "source": "group"
         },
         {
+          "id": "review_reason",
           "label": "Motivo",
           "source": "review_reason"
         },
         {
+          "id": "shift",
           "label": "Fecha y turno",
           "source": "shift"
         }
@@ -1128,23 +1450,28 @@
               "id": "order",
               "label": "Número de orden",
               "type": "text",
-              "unit": "",
               "required": true,
+              "visible": true
+            },
+            {
+              "id": "sap_code",
+              "label": "Código SAP",
+              "type": "sap",
+              "required": false,
               "visible": true
             },
             {
               "id": "material",
               "label": "Descripción de material",
               "type": "text",
-              "unit": "",
               "required": true,
-              "visible": true
+              "visible": true,
+              "sap_description": true
             },
             {
               "id": "lot",
               "label": "Número de lote",
               "type": "text",
-              "unit": "",
               "required": true,
               "visible": true
             }
@@ -1192,6 +1519,7 @@
           "id": "measures",
           "name": "Medidas",
           "type": "measures",
+          "remember_specification": true,
           "fields": [
             {
               "id": "width",
@@ -1200,8 +1528,8 @@
               "unit": "pulg",
               "required": true,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/4"
+              "tolerance": "1/4",
+              "mode": "specification"
             },
             {
               "id": "length",
@@ -1210,8 +1538,8 @@
               "unit": "pulg",
               "required": true,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/2"
+              "tolerance": "1/2",
+              "mode": "specification"
             },
             {
               "id": "mark_1",
@@ -1220,8 +1548,8 @@
               "unit": "pulg",
               "required": false,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/4"
+              "tolerance": "1/4",
+              "mode": "specification"
             },
             {
               "id": "mark_2",
@@ -1230,8 +1558,8 @@
               "unit": "pulg",
               "required": false,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/4"
+              "tolerance": "1/4",
+              "mode": "specification"
             },
             {
               "id": "mark_3",
@@ -1240,8 +1568,8 @@
               "unit": "pulg",
               "required": false,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/4"
+              "tolerance": "1/4",
+              "mode": "specification"
             },
             {
               "id": "mark_4",
@@ -1250,8 +1578,8 @@
               "unit": "pulg",
               "required": false,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/4"
+              "tolerance": "1/4",
+              "mode": "specification"
             },
             {
               "id": "mark_5",
@@ -1260,8 +1588,8 @@
               "unit": "pulg",
               "required": false,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/4"
+              "tolerance": "1/4",
+              "mode": "specification"
             },
             {
               "id": "mark_6",
@@ -1270,8 +1598,8 @@
               "unit": "pulg",
               "required": false,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/4"
+              "tolerance": "1/4",
+              "mode": "specification"
             }
           ]
         },
@@ -1299,28 +1627,33 @@
         "plural": "Revisiones",
         "feminine": true
       },
+      "order_field": "order",
       "inspection": {
-        "interval_setting": "inspection_interval_minutes",
+        "interval_minutes": 60,
         "slot_label": "range",
         "initial_review": false,
-        "order_field": "order",
         "order_noun": "orden",
         "order_noun_feminine": true
       },
+      "answers": "verification",
       "header": [
         {
+          "id": "equipment",
           "label": "Equipo",
           "source": "equipment"
         },
         {
+          "id": "group",
           "label": "Grupo",
           "source": "group"
         },
         {
+          "id": "review_reason",
           "label": "Motivo",
           "source": "review_reason"
         },
         {
+          "id": "shift",
           "label": "Fecha y turno",
           "source": "shift"
         }
@@ -1340,23 +1673,28 @@
               "id": "order",
               "label": "Número de orden",
               "type": "text",
-              "unit": "",
               "required": true,
+              "visible": true
+            },
+            {
+              "id": "sap_code",
+              "label": "Código SAP",
+              "type": "sap",
+              "required": false,
               "visible": true
             },
             {
               "id": "material",
               "label": "Descripción de material",
               "type": "text",
-              "unit": "",
               "required": true,
-              "visible": true
+              "visible": true,
+              "sap_description": true
             },
             {
               "id": "gin",
               "label": "GIN",
               "type": "text",
-              "unit": "",
               "required": false,
               "visible": true
             },
@@ -1364,7 +1702,6 @@
               "id": "lot",
               "label": "Número de lote",
               "type": "text",
-              "unit": "",
               "required": true,
               "visible": true
             },
@@ -1372,9 +1709,9 @@
               "id": "preparation",
               "label": "Tipo de preparación",
               "type": "text",
-              "unit": "",
               "required": true,
-              "visible": true
+              "visible": true,
+              "remembered": true
             }
           ]
         },
@@ -1382,6 +1719,7 @@
           "id": "measures",
           "name": "Medidas",
           "type": "measures",
+          "remember_specification": true,
           "fields": [
             {
               "id": "width",
@@ -1390,8 +1728,8 @@
               "unit": "pulg",
               "required": true,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/2"
+              "tolerance": "1/2",
+              "mode": "specification"
             },
             {
               "id": "length",
@@ -1400,8 +1738,8 @@
               "unit": "pulg",
               "required": true,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/2"
+              "tolerance": "1/2",
+              "mode": "specification"
             },
             {
               "id": "gusset",
@@ -1410,8 +1748,8 @@
               "unit": "pulg",
               "required": true,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/2"
+              "tolerance": "1/2",
+              "mode": "specification"
             },
             {
               "id": "height_vc",
@@ -1420,8 +1758,8 @@
               "unit": "pulg",
               "required": true,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/2"
+              "tolerance": "1/2",
+              "mode": "specification"
             },
             {
               "id": "spout_vc",
@@ -1430,8 +1768,8 @@
               "unit": "pulg",
               "required": true,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/2"
+              "tolerance": "1/2",
+              "mode": "specification"
             },
             {
               "id": "height_vd",
@@ -1440,8 +1778,8 @@
               "unit": "pulg",
               "required": true,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/2"
+              "tolerance": "1/2",
+              "mode": "specification"
             },
             {
               "id": "spout_vd",
@@ -1450,8 +1788,8 @@
               "unit": "pulg",
               "required": true,
               "visible": true,
-              "mode": "specification",
-              "tolerance": "1/2"
+              "tolerance": "1/2",
+              "mode": "specification"
             }
           ]
         },

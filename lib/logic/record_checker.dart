@@ -4,11 +4,14 @@ import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 
 /// A qué parte del registro escribe el teclado.
-enum TargetKind { value, key, specification, actual, notes }
+enum TargetKind { value, sap, header, key, specification, actual, notes }
 
 /// Un dato que se teclea: campo, clave de catálogo, medida u observaciones.
 class InputTarget {
   const InputTarget.value(this.id) : kind = TargetKind.value, catalog = '';
+  /// Búsqueda de un código SAP: el campo cambia al elegir uno.
+  const InputTarget.sap(this.id) : kind = TargetKind.sap, catalog = '';
+  const InputTarget.header(this.id) : kind = TargetKind.header, catalog = '';
   const InputTarget.key(this.catalog, this.id) : kind = TargetKind.key;
   const InputTarget.specification(this.id) : kind = TargetKind.specification, catalog = '';
   const InputTarget.actual(this.id) : kind = TargetKind.actual, catalog = '';
@@ -20,6 +23,8 @@ class InputTarget {
 
   String read(CaptureRecord r) => switch (kind) {
         TargetKind.value => r.value(id),
+        TargetKind.sap => r.sapQuery,
+        TargetKind.header => r.header[id] ?? '',
         TargetKind.key => r.keys[catalog]?[id] ?? '',
         TargetKind.specification => r.specification[id] ?? '',
         TargetKind.actual => r.actual[id] ?? '',
@@ -30,6 +35,11 @@ class InputTarget {
     switch (kind) {
       case TargetKind.value:
         r.values[id] = v;
+        r.labelFields.remove(id);
+      case TargetKind.sap:
+        r.sapQuery = v;
+      case TargetKind.header:
+        r.header[id] = v;
       case TargetKind.key:
         (r.keys[catalog] ??= {})[id] = v;
       case TargetKind.specification:
@@ -97,7 +107,8 @@ class RecordChecker {
   final Configuration configuration;
   final InspectionSchedule? schedule;
 
-  CaptureSettings get _settings => configuration.settings;
+  /// Sin producción: no se pide nada ni se evalúan reglas.
+  bool isIdle(CaptureRecord r) => schedule?.isIdle(r) ?? false;
 
   bool isDone(FormatSection s, CaptureRecord r, List<CaptureRecord> saved) => schedule?.done(s, r, saved) != null;
 
@@ -116,10 +127,9 @@ class RecordChecker {
   bool catalogOverLimit(CaptureRecord r, String catalog) {
     final rule = catalogRule(catalog);
     if (rule == null) return false;
-    final limit = _settings.number(rule.limitSetting);
     return rule.type == RuleType.catalogMinutes
-        ? catalogTotal(r, catalog) * 60 > limit + 1e-9
-        : (catalogPercent(r, rule) ?? 0) > limit + 1e-9;
+        ? catalogTotal(r, catalog) * 60 > rule.limit + 1e-9
+        : (catalogPercent(r, rule) ?? 0) > rule.limit + 1e-9;
   }
 
   MeasureResult measure(FormatField f, CaptureRecord r) {
@@ -140,7 +150,7 @@ class RecordChecker {
     return MeasureResult(MeasureState.outside, '${diff > 0 ? '+' : '−'}${trimNumber(diff.abs())}${f.unitSuffix}');
   }
 
-  List<RuleResult> evaluate(CaptureRecord r, List<CaptureRecord> saved) => [
+  List<RuleResult> evaluate(CaptureRecord r, List<CaptureRecord> saved) => isIdle(r) ? const [] : [
         for (final rule in format.rules)
           ...switch (rule.type) {
             RuleType.catalogPercent => [_catalogPercent(rule, r)],
@@ -156,7 +166,7 @@ class RecordChecker {
 
   RuleResult _catalogPercent(FormatRule rule, CaptureRecord r) {
     final catalog = configuration.catalogs[rule.catalog]!;
-    final limit = _settings.number(rule.limitSetting);
+    final limit = rule.limit;
     final pct = catalogPercent(r, rule);
     final alert = catalogOverLimit(r, rule.catalog);
     return RuleResult(
@@ -164,34 +174,37 @@ class RecordChecker {
       detail: '${pct == null ? 'Sin kg de entrada' : '${formatNumber(catalogTotal(r, rule.catalog), 1)} ${catalog.unit}'
               ' · ${formatNumber(pct, 1)}%'} · límite $limit%',
       alert: alert,
-      requiresNotes: alert,
+      requiresNotes: alert && rule.requiresNotes,
       alertText: '${catalog.name} arriba de $limit%',
     );
   }
 
   RuleResult _catalogMinutes(FormatRule rule, CaptureRecord r) {
-    final limit = _settings.number(rule.limitSetting);
+    final limit = rule.limit;
     final alert = catalogOverLimit(r, rule.catalog);
     return RuleResult(
       name: rule.name,
-      detail: '${formatNumber(catalogTotal(r, rule.catalog) * 60)} min · pide comentario arriba de $limit min',
+      detail: '${formatNumber(catalogTotal(r, rule.catalog) * 60)} min · límite $limit min',
       alert: alert,
-      requiresNotes: alert,
+      requiresNotes: alert && rule.requiresNotes,
       alertText: '${configuration.catalogs[rule.catalog]!.name} arriba de $limit min',
     );
   }
 
+  FormatField _field(String id) => format.sections.expand((s) => s.fields).firstWhere((f) => f.id == id);
+  String _name(String id) => _field(id).label.toLowerCase();
+
   RuleResult _percentDifference(FormatRule rule, CaptureRecord r) {
-    final limit = _settings.number(rule.limitSetting);
+    final limit = rule.limit;
     final a = parseValue(r.value(rule.field)), b = parseValue(r.value(rule.otherField));
-    final diff = a == null || b == null || a <= 0 ? null : (a - b).abs() / a * 100;
+    final diff = a == null || b == null || b <= 0 ? null : (a - b).abs() / b * 100;
     final alert = diff != null && diff > limit + 1e-9;
     return RuleResult(
       name: rule.name,
-      detail: '${diff == null ? 'Faltan yardas para comparar' : '${formatNumber(diff, 1)}% entre yardas por rollo y reales'}'
+      detail: '${diff == null ? 'Faltan datos para comparar' : '${formatNumber(diff, 1)}% entre ${_name(rule.field)} y ${_name(rule.otherField)}'}'
           ' · tolerancia $limit%',
       alert: alert,
-      requiresNotes: alert,
+      requiresNotes: alert && rule.requiresNotes,
       alertText: '${rule.name} arriba de $limit%',
     );
   }
@@ -203,18 +216,18 @@ class RecordChecker {
     return RuleResult(
       name: rule.name,
       detail: wrong
-          ? 'La hora de término es igual o anterior al inicio'
-          : (ready ? '${end - start} min de actividad' : 'Falta capturar el horario'),
+          ? '${_field(rule.otherField).label} es igual o anterior a ${_name(rule.field)}'
+          : (ready ? '${end - start} min de diferencia' : 'Falta capturar los dos campos'),
       alert: wrong,
       blocking: wrong ? rule.otherField : null,
-      alertText: 'Hora de término no posterior al inicio',
+      alertText: '${_field(rule.otherField).label} anterior a ${_name(rule.field)}',
     );
   }
 
   List<RuleResult> _inspection(CaptureRecord r, List<CaptureRecord> saved) {
     final outside = <String>[], nonconforming = <String>[];
     var hasMeasures = false;
-    for (final s in format.sections) {
+    for (final s in format.sectionsFor(r.slot)) {
       if (isDone(s, r, saved)) continue;
       for (final f in s.fields) {
         if (s.type == SectionType.measures) {
@@ -226,23 +239,22 @@ class RecordChecker {
         }
       }
     }
-    final notes = _settings.requireInspectionNotes;
+    final cleaning = format.answers == AnswerSet.cleaning, bad = format.answers.bad;
     return [
       if (hasMeasures)
         RuleResult(
           name: 'Medidas contra especificación',
           detail: outside.isEmpty ? 'Ninguna medida fuera de tolerancia' : 'Fuera: ${outside.join(', ')}',
           alert: outside.isNotEmpty,
-          requiresNotes: notes && outside.isNotEmpty,
           alertText: 'Medida fuera de tolerancia',
         ),
-      RuleResult(
-        name: 'Puntos de verificación',
-        detail: nonconforming.isEmpty ? 'Ningún punto no conforme' : 'No conforme: ${nonconforming.join(', ')}',
-        alert: nonconforming.isNotEmpty,
-        requiresNotes: notes && nonconforming.isNotEmpty,
-        alertText: 'Punto no conforme',
-      ),
+      if (format.sections.any((s) => s.type == SectionType.points))
+        RuleResult(
+          name: cleaning ? 'Actividades de limpieza' : 'Puntos de verificación',
+          detail: nonconforming.isEmpty ? 'Ningún punto marcado como «$bad»' : '$bad: ${nonconforming.join(', ')}',
+          alert: nonconforming.isNotEmpty,
+          alertText: cleaning ? 'Actividad no realizada' : 'Punto no conforme',
+        ),
     ];
   }
 
@@ -269,7 +281,9 @@ class RecordChecker {
   /// Todo lo que impide guardar, en el orden de las secciones.
   List<MissingItem> missing(CaptureRecord r, List<CaptureRecord> saved) {
     final out = <MissingItem>[];
-    for (final s in format.sections) {
+    if (isIdle(r)) return out;
+    final sections = format.sectionsFor(r.slot);
+    for (final s in sections) {
       if (isDone(s, r, saved)) continue;
       switch (s.type) {
         case SectionType.points:
@@ -289,7 +303,11 @@ class RecordChecker {
         case SectionType.fields:
           for (final f in s.fields) {
             final v = r.value(f.id).trim();
-            final target = f.type == FieldType.select ? null : InputTarget.value(f.id);
+            final target = f.type == FieldType.select || f.automatic
+                ? null
+                : f.type == FieldType.sap
+                    ? InputTarget.sap(f.id)
+                    : InputTarget.value(f.id);
             void add(String text) => out.add(MissingItem(text, s.id, target: target, fieldIds: {f.id}));
             if (v.isEmpty) {
               if (f.required) add(f.label);
@@ -317,12 +335,12 @@ class RecordChecker {
     }
     final results = evaluate(r, saved);
     for (final x in results.where((x) => x.blocking != null)) {
-      final s = format.sections.firstWhere((s) => s.fields.any((f) => f.id == x.blocking));
+      final s = sections.firstWhere((s) => s.fields.any((f) => f.id == x.blocking));
       out.add(MissingItem(x.alertText, s.id, target: InputTarget.value(x.blocking!)));
     }
     final notes = results.where((x) => x.requiresNotes).firstOrNull;
     if (notes != null && r.notes.trim().isEmpty) {
-      final closing = format.sections.firstWhere((s) => s.type == SectionType.closing, orElse: () => format.sections.last);
+      final closing = sections.firstWhere((s) => s.type == SectionType.closing, orElse: () => sections.last);
       out.add(MissingItem('Observaciones (${notes.alertText.toLowerCase()})', closing.id,
           target: const InputTarget.notes()));
     }

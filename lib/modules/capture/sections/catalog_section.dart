@@ -24,6 +24,7 @@ class CatalogSection extends StatelessWidget {
       title: catalog.name,
       subtitle: 'Elige las claves que aplican y captura ${catalog.inHours ? 'las horas' : 'los kilos'} de cada una. '
           'Las claves activas para ${c.workCenterName} vienen de la plataforma.',
+      wrapTrailing: true,
       trailing: StatusBadge(c.keyTotalText(catalog),
           c.checker.catalogOverLimit(c.record, catalog.id) ? BadgeTone.warning : BadgeTone.neutral),
       children: [

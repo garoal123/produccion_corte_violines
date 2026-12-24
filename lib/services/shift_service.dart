@@ -6,16 +6,20 @@ import 'package:get/get.dart';
 import 'package:production_capture/logic/inspection_schedule.dart';
 import 'package:production_capture/logic/numbers.dart';
 import 'package:production_capture/logic/record_checker.dart';
+import 'package:production_capture/logic/sap_memory.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 
 class AppUser {
-  const AppUser({required this.payroll, required this.name, required this.role});
+  const AppUser({required this.payroll, required this.name, required this.role, required this.group});
 
   /// Solo para comparar lo tecleado en modo de ejemplo. No se muestra.
   final String payroll;
   final String name;
   final String role;
+
+  /// Grupo en el que trabaja; se propone en cada registro.
+  final String group;
 
   String get firstName => name.split(' ').first;
   String get initials => name.split(' ').take(2).map((p) => p[0]).join().toUpperCase();
@@ -31,6 +35,12 @@ class ShiftService extends GetxService {
   late final Configuration configuration;
   late final List<AppUser> _users;
   late final String plant;
+
+  /// Códigos SAP y lo último capturado con cada uno.
+  late final SapMemory sap;
+
+  /// Etiqueta de ejemplo: la lectura con la cámara está pendiente.
+  late final RollLabel sampleLabel;
 
   /// Reloj de ejemplo. Avanza 4 minutos con cada registro nuevo.
   late DateTime _now;
@@ -61,8 +71,17 @@ class ShiftService extends GetxService {
     _now = DateTime.parse(shiftJson['now'] as String);
     _users = [
       for (final u in (shiftJson['users'] as List).cast<Json>())
-        AppUser(payroll: u['payroll'] as String, name: u['name'] as String, role: u['role'] as String),
+        AppUser(
+          payroll: u['payroll'] as String,
+          name: u['name'] as String,
+          role: u['role'] as String,
+          group: u['group'] as String,
+        ),
     ];
+    sap = SapMemory(configuration.sapCodes, [
+      for (final s in (shiftJson['specifications'] as List).cast<Json>()) SapSpecification.fromJson(s),
+    ]);
+    sampleLabel = RollLabel.fromJson(shiftJson['sample_label'] as Json);
     user.value = _users.first;
     workCenterId.value = configuration.workCenters.first.id;
     keyboardOnLeft.value = configuration.settings.keyboardOnLeft;
@@ -117,7 +136,7 @@ class ShiftService extends GetxService {
   RecordChecker checkerFor(CaptureFormat f) => RecordChecker(
         format: f,
         configuration: configuration,
-        schedule: f.isInspection ? InspectionSchedule(f, shift, configuration.settings) : null,
+        schedule: f.isInspection ? InspectionSchedule(f, shift) : null,
       );
 
   int alertsOf(CaptureFormat f) {
@@ -136,6 +155,7 @@ class ShiftService extends GetxService {
         ..time = clockText(_now.hour * 60 + _now.minute)
         ..capturedBy = user.value?.name ?? '';
       list.add(record);
+      sap.remember(f, record, '${shortDate(_now)} ${_now.year}');
       _now = _now.add(const Duration(minutes: 4));
       keepDraft(f, null);
     }
@@ -155,11 +175,12 @@ class ShiftService extends GetxService {
   int get savedCount => formats.fold(0, (n, f) => n + recordsOf(f).length);
   int get alertCount => formats.fold(0, (n, f) => n + alertsOf(f));
 
+  /// La hora del último registro de la tableta, de cualquier centro.
   String get lastSaved {
     final start = parseTime(shift.start)!;
     // Desde el inicio del turno, para que 00:30 vaya después de 23:00.
     int elapsed(String t) => (parseTime(t)! - start) % 1440;
-    final times = [for (final f in formats) for (final r in recordsOf(f)) r.time]
+    final times = [for (final list in _records.values) for (final r in list) r.time]
       ..sort((a, b) => elapsed(a).compareTo(elapsed(b)));
     return times.isEmpty ? '—' : times.last;
   }

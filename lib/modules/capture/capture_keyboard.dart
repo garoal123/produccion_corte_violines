@@ -1,15 +1,16 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 
 import 'package:production_capture/logic/record_checker.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
-import 'package:production_capture/services/shift_service.dart';
+import 'package:production_capture/modules/capture/side_panel_header.dart';
 import 'package:production_capture/theme/app_theme.dart';
-import 'package:production_capture/widgets/common.dart';
 import 'package:production_capture/widgets/key_button.dart';
+
+/// Marca del texto de ayuda que se dibuja como la tecla de mayúscula.
+const _shiftMark = '⇧';
 
 /// Teclado propio en el tercio lateral: numérico (entero, decimal, fracción y
 /// hora) o de texto, según el campo.
@@ -25,7 +26,7 @@ class CaptureKeyboard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
-          _tools(field),
+          SidePanelHeader(field.isText ? 'Teclado alfanumérico' : 'Teclado numérico', onClose: c.closeKeyboard),
           _display(field),
           Expanded(child: field.isText ? _TextKeys(c) : _NumberKeys(c, field.type)),
         ]),
@@ -33,35 +34,12 @@ class CaptureKeyboard extends StatelessWidget {
     );
   }
 
-  Widget _tools(KeyboardField field) {
-    final side = Get.find<ShiftService>().keyboardOnLeft;
-    Widget tool(IconData icon, String label, VoidCallback onTap) => Tappable(
-          onTap: onTap,
-          color: AppColors.card,
-          border: const BorderSide(color: AppColors.navy),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-            Icon(icon, size: 18, color: AppColors.navy),
-            Text(label, style: appText(13, 18, weight: w700, color: AppColors.navy)),
-          ]),
-        );
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
-      Text(field.isText ? 'TECLADO ALFANUMÉRICO' : 'TECLADO NUMÉRICO',
-          style: appText(13, 18, weight: w700, color: AppColors.navy).copyWith(letterSpacing: .5)),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        Obx(() => tool(Icons.swap_horiz_rounded, side.value ? 'Pasar a la derecha' : 'Pasar a la izquierda',
-            () => side.value = !side.value)),
-        tool(Icons.close_rounded, 'Ocultar', c.closeKeyboard),
-      ]),
-    ]);
-  }
-
   Widget _display(KeyboardField field) {
     final hint = switch (field.type) {
       FieldType.fraction => 'Pulgadas: entero y fracción, por ejemplo 42 ½',
       FieldType.decimal => 'Número con decimales, por ejemplo 182.5',
       FieldType.time => 'Hora en formato de 24 h, por ejemplo 09:30',
-      FieldType.text => 'Teclado de texto: ⇧ mayúscula, ´ acentúa la siguiente vocal',
+      FieldType.text => 'Teclado de texto: $_shiftMark mayúscula, ´ acentúa la siguiente vocal',
       _ => 'Solo números enteros',
     };
     return Container(
@@ -75,14 +53,14 @@ class CaptureKeyboard extends StatelessWidget {
         Text(field.label,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: appText(13, 17, weight: w700, color: AppColors.navy)),
+            style: appText(13, 24, weight: w700, color: AppColors.navy)),
         if (field.isText)
           SizedBox(
-            height: 72,
+            height: 48,
             child: SingleChildScrollView(
               reverse: true, // siempre se ve lo último que se escribió
               child: Container(
-                constraints: const BoxConstraints(minHeight: 72),
+                constraints: const BoxConstraints(minHeight: 48),
                 alignment: Alignment.topLeft,
                 child: Text.rich(
                   TextSpan(children: [
@@ -106,7 +84,19 @@ class CaptureKeyboard extends StatelessWidget {
             ),
             Text(field.unit, style: appText(16, 22, weight: w700)),
           ]),
-        Text(hint, style: appText(12, 16)),
+        Text.rich(
+          TextSpan(children: [
+            for (final (i, part) in hint.split(_shiftMark).indexed) ...[
+              // La fuente no trae la flecha de mayúscula: va como icono.
+              if (i > 0)
+                const WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: Icon(Icons.arrow_upward_rounded, size: 13, color: AppColors.ink)),
+              TextSpan(text: part),
+            ],
+          ]),
+          style: appText(12, 24),
+        ),
       ]),
     );
   }

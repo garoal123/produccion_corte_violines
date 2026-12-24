@@ -18,7 +18,10 @@ class MeasuresSection extends StatelessWidget {
     final head = appText(13, 18, weight: w700, color: Colors.white);
     return Panel(
       title: c.section.name,
-      subtitle: 'La medida específica se conserva mientras no cambie '
+      subtitle: c.section.rememberSpecification && c.record.recalledOn.isNotEmpty
+          ? 'Medidas específicas de la última captura del código ${c.record.value(c.format.sapField?.id ?? '')} '
+              '(${c.record.recalledOn}). Puedes editarlas; se guarda lo último que captures.'
+          : 'La medida específica se conserva mientras no cambie '
           '${plan?.orderNounFeminine ?? true ? 'la' : 'el'} ${plan?.orderNoun ?? 'orden'}.',
       children: [
         BorderedList(children: [
@@ -88,7 +91,7 @@ class MeasuresSection extends StatelessWidget {
         color: on ? AppColors.violet : (failed.contains(t) ? AppColors.error : AppColors.borderStrong),
         width: 2,
       ),
-      shadow: on ? AppShadows.focus : null,
+      shadow: on ? AppShadows.focusSmall : null,
       child: Center(
         child: Text(
           v.isEmpty ? 'Capturar' : '$v${f.unitSuffix}',

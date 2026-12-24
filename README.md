@@ -35,7 +35,7 @@ Sigue la de Auditorías integrales: GetX, un módulo por pantalla, código en in
 assets/demo/   configuration.json (centros, turnos, catálogos, reglas y formatos) · shift.json (turno de ejemplo)
 lib/
   models/      configuración y registro
-  logic/       lectura de valores, reglas y franjas de inspección; sin interfaz, con pruebas
+  logic/       lectura de valores, reglas, franjas de inspección y memoria de códigos SAP; sin interfaz, con pruebas
   services/    shift_service.dart: el turno en memoria
   modules/     pantallas
   widgets/     componentes compartidos
@@ -50,16 +50,21 @@ En `lib/services/shift_service.dart`: `load()` (configuración y órdenes), `val
 
 ## Diferencias con el prototipo
 
+La app sigue el artboard «Tableta» publicado al 24 de diciembre de 2026, en Corte y Violines. **El centro Costura del prototipo no está incluido.** A propósito cambia esto:
+
 - Los registros de «Producción por equipo» se separan por centro; en el prototipo, Violines mostraba los de Corte.
 - Un registro nuevo a medias se conserva al ir al inicio o ver otro, y una corrección sin guardar se guarda o se descarta antes de seguir. En el prototipo se perdían.
 - Una hora o una fracción incompleta («42 1/», «25:00») bloquea el guardado.
 - Los controles crecen a 44 px. Las teclas de letras miden unos 35 px de ancho, porque diez no caben en un tercio de la pantalla, y se compensan con más alto.
+- «Escanear etiqueta» muestra una etiqueta dibujada con datos de ejemplo, en lugar de la foto del prototipo.
 - Al terminar el turno, el aviso dice que no se envió, porque todavía no hay envío.
 
 ## Pendiente
 
 - **Por diseñar:** sin conexión, pendiente de sincronizar, error de sincronización, primera descarga y configuración inicial de la tableta. «En línea» y «Configuración sincronizada» son fijos.
-- **Por definir:** el contrato de la API, de dónde salen orden, componente, cliente y tela (hoy fijos), y los horarios de turno.
+- **Escanear etiqueta:** falta usar la cámara y leer los códigos; hoy siempre devuelve la misma etiqueta de ejemplo.
+- **Código SAP:** el catálogo y lo que se recuerda de cada código viven en memoria.
+- **Por definir:** el contrato de la API, de dónde salen orden, componente, cliente y tela (hoy de ejemplo), y los horarios de turno.
 - **Turno 3:** la regla de «hora de término posterior al inicio» bloquea una actividad que cruza la medianoche (23:30 a 00:30).
 - **Inspecciones por equipo:** las franjas se llevan por formato, así que Violinera 1 y Violinera 2 comparten las mismas.
 

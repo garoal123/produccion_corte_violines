@@ -41,6 +41,7 @@ abstract final class AppShadows {
   static const card = [BoxShadow(color: Color(0x14191862), blurRadius: 3, offset: Offset(0, 1))];
   static const raised = [BoxShadow(color: Color(0x24191862), blurRadius: 16, offset: Offset(0, 4))];
   static const modal = [BoxShadow(color: Color(0x3D191862), blurRadius: 40, offset: Offset(0, 12))];
+  static const focusSmall = [BoxShadow(color: Color(0x298246F4), spreadRadius: 3)];
   static const focus = [BoxShadow(color: Color(0x298246F4), spreadRadius: 4)];
 }
 

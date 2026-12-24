@@ -26,7 +26,8 @@ class RecordsPanel extends StatelessWidget {
             ),
             Text(noun.savedCount(saved.length), style: appText(14, 20, weight: w700, color: AppColors.navy)),
           ]),
-          AppButton('${noun.pick('Nuevo', 'Nueva')} ${noun.singular.toLowerCase()}',
+          if (c.canStartNew)
+            AppButton('${noun.pick('Nuevo', 'Nueva')} ${noun.singular.toLowerCase()}',
               tone: ButtonTone.outline, icon: Icons.add_rounded, expand: true, onTap: c.startNew),
         ]),
       ),
@@ -38,13 +39,16 @@ class RecordsPanel extends StatelessWidget {
               _Row(
                 name: c.nameOf(r, i),
                 detail: '${noun.pick('Guardado', 'Guardada')} ${r.time}',
-                badge: c.alertOf(r)
+                badge: c.idleOf(r)
+                    ? const StatusBadge('Sin producción', BadgeTone.neutral)
+                    : c.alertOf(r)
                     ? const StatusBadge('Con alerta', BadgeTone.warning)
                     : StatusBadge(noun.pick('Completo', 'Completa'), BadgeTone.ok),
                 current: i == c.index,
                 onTap: () => c.openRecord(i),
               ),
-            _Row(
+            if (c.canStartNew)
+              _Row(
               name: c.nameOf(c.pendingRecord, saved.length),
               detail: 'En captura',
               badge: StatusBadge(noun.pick('Nuevo', 'Nueva'), BadgeTone.neutral),
@@ -94,7 +98,7 @@ class _Row extends StatelessWidget {
           dashed: dashed && !current,
           border: BorderSide(color: current ? AppColors.violet : AppColors.borderStrong, width: 2),
           shadow: current ? AppShadows.focus : null,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(spacing: 12, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -1,12 +1,23 @@
 import 'package:production_capture/models/configuration.dart';
 
 enum PointAnswer {
-  conforming('Conforme'),
-  nonconforming('No conforme'),
-  notApplicable('N/A');
+  conforming,
+  nonconforming,
+  notApplicable;
 
-  const PointAnswer(this.label);
-  final String label;
+  String label(AnswerSet set) => switch (this) {
+        conforming => set.good,
+        nonconforming => set.bad,
+        notApplicable => 'N/A',
+      };
+}
+
+/// Datos de la etiqueta de un rollo.
+class RollLabel {
+  RollLabel.fromJson(Json j) : _data = j.cast();
+  final Map<String, String> _data;
+
+  String operator [](String key) => _data[key] ?? '';
 }
 
 /// Un registro del turno: un rollo, una actividad, un kit o una revisión.
@@ -22,6 +33,7 @@ class CaptureRecord {
     (j['keys'] as Json).forEach((k, v) => keys[k] = (v as Json).cast<String, String>());
     specification.addAll((j['specification'] as Json).cast());
     actual.addAll((j['actual'] as Json).cast());
+    header.addAll((j['header'] as Json? ?? const {}).cast());
     (j['points'] as Json).forEach((k, v) => points[k] = PointAnswer.values.byName(v as String));
   }
 
@@ -45,6 +57,24 @@ class CaptureRecord {
   final Map<String, String> actual = {};
   final Map<String, PointAnswer> points = {};
 
+  /// Datos del encabezado que se corrigen por registro.
+  final Map<String, String> header = {};
+
+  /// Disposición elegida; vacía es la primera (producción en curso).
+  String disposition = '';
+
+  /// Etiqueta escaneada y campos que se llenaron con ella.
+  RollLabel? label;
+  final Set<String> labelFields = {};
+
+  /// Lo que se teclea para buscar un código SAP.
+  String sapQuery = '';
+
+  /// Código SAP cuyas especificaciones ya se aplicaron y fecha de la captura
+  /// de la que salieron (vacía si no se llenó nada).
+  String recalledFor = '';
+  String recalledOn = '';
+
   /// Orden de la que se heredaron los datos.
   String? inheritedFrom;
 
@@ -54,7 +84,8 @@ class CaptureRecord {
   String value(String id) => values[id] ?? '';
 
   bool get hasContent =>
-      values.values.any((v) => v.trim().isNotEmpty) || keys.values.any((k) => k.isNotEmpty) || notes.trim().isNotEmpty;
+      values.values.any((v) => v.trim().isNotEmpty) || keys.values.any((k) => k.isNotEmpty) ||
+      notes.trim().isNotEmpty;
 
   CaptureRecord copy() {
     final r = CaptureRecord(slot: slot)
@@ -63,6 +94,10 @@ class CaptureRecord {
       ..equipment = equipment
       ..group = group
       ..capturedBy = capturedBy
+      ..disposition = disposition
+      ..label = label
+      ..recalledFor = recalledFor
+      ..recalledOn = recalledOn
       ..inheritedFrom = inheritedFrom
       ..dirty = dirty;
     r.values.addAll(values);
@@ -70,6 +105,8 @@ class CaptureRecord {
     r.specification.addAll(specification);
     r.actual.addAll(actual);
     r.points.addAll(points);
+    r.header.addAll(header);
+    r.labelFields.addAll(labelFields);
     return r;
   }
 }

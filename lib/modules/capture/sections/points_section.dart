@@ -6,7 +6,7 @@ import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/theme/app_theme.dart';
 import 'package:production_capture/widgets/common.dart';
 
-/// Puntos con Conforme / No conforme / N/A.
+/// Puntos de verificación o actividades de limpieza, con tres respuestas.
 class PointsSection extends StatelessWidget {
   const PointsSection(this.c, {super.key});
   final CaptureController c;
@@ -15,16 +15,21 @@ class PointsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = c.section;
     final failed = {for (final e in c.errors) ...e.fieldIds};
+    final answers = c.format.answers, cleaning = answers == AnswerSet.cleaning;
     final help = switch (s.oncePer) {
       OncePer.shift => 'Se llena una vez por turno, al inicio.',
       OncePer.order => 'Se llena una vez por ${c.schedule?.plan.orderNoun ?? 'orden'}, antes de imprimir.',
-      null => 'Marca cada punto.',
+      null => cleaning ? 'Marca cada actividad.' : 'Marca cada punto.',
     };
+    final answered = s.fields.where((f) => c.record.points[f.id] != null).length;
     return Panel(
       title: s.name,
-      subtitle: '$help Un No conforme pide observaciones.',
-      trailing: StatusBadge('${s.fields.where((f) => c.record.points[f.id] != null).length} de ${s.fields.length}',
-          BadgeTone.neutral),
+      subtitle: '$help Un${cleaning ? 'a' : ''} ${answers.bad} queda con alerta.',
+      trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
+        if (s.quickFill && answered < s.fields.length)
+          HelperButton('Todo ${answers.good.toLowerCase()}', icon: Icons.check_rounded, onTap: c.answerRemaining),
+        StatusBadge('$answered de ${s.fields.length}', BadgeTone.neutral),
+      ]),
       children: [
         BorderedList(children: [
           for (final f in s.fields)
@@ -33,7 +38,12 @@ class PointsSection extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 64),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(spacing: 16, children: [
-                Expanded(child: Text(f.label, style: appText(16, 21, weight: w600, color: AppColors.navy))),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+                    Text(f.label, style: appText(16, 21, weight: w600, color: AppColors.navy)),
+                    if (f.detail.isNotEmpty) Text(f.detail, style: appText(12, 16, weight: w600)),
+                  ]),
+                ),
                 SizedBox(
                   width: 372,
                   child: Row(spacing: 8, children: [
@@ -62,7 +72,7 @@ class PointsSection extends StatelessWidget {
         color: on ? color : AppColors.card,
         border: BorderSide(color: on ? color : AppColors.borderStrong, width: 2),
         child: Center(
-          child: Text(a.label, style: appText(14, 20, weight: w700, color: on ? Colors.white : AppColors.navy)),
+          child: Text(a.label(c.format.answers), style: appText(14, 20, weight: w700, color: on ? Colors.white : AppColors.navy)),
         ),
       ),
     );

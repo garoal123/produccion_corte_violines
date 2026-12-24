@@ -98,7 +98,7 @@ class _NoFormats extends StatelessWidget {
           child: Column(spacing: 4, children: [
             Text('No hay formatos activos para este centro.',
                 textAlign: TextAlign.center, style: appText(17, 24, weight: w700, color: AppColors.navy)),
-            Text('Producción los activa en la plataforma, en Configuración › Formatos y campos.',
+            Text('Producción los activa en la plataforma, en Configuración › Formatos.',
                 textAlign: TextAlign.center, style: appText(15, 22)),
           ]),
         ),
@@ -111,40 +111,51 @@ class _FormatCards extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compact = formats.length > 3;
+    final n = formats.length;
+    final size = n > 4 ? _CardSize.short : (n > 3 ? _CardSize.compact : _CardSize.full);
+    final gap = size == _CardSize.full ? 24.0 : 16.0;
+    Widget row(List<CaptureFormat> list, [int columns = 0]) => IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: gap, children: [
+            for (final f in list) Expanded(child: _FormatCard(f, size)),
+            for (var i = list.length; i < columns; i++) const Expanded(child: SizedBox()),
+          ]),
+        );
+    // Hasta cuatro van en una fila; con cinco, tres arriba y dos abajo.
     return LayoutBuilder(builder: (context, box) {
-      // Todas en una fila si caben, como en el prototipo.
-      final minWidth = box.maxWidth / formats.length >= 260 ? box.maxWidth / formats.length - 24 : 260.0;
-      return AutoGrid(
-        minWidth: minWidth,
-        gap: compact ? 16 : 24,
-        children: [for (final f in formats) _FormatCard(f, compact: compact)],
-      );
+      final perRow = n > 4 ? 3 : (box.maxWidth / n >= 230 ? n : 2);
+      return Column(spacing: gap, children: [
+        for (var i = 0; i < n; i += perRow)
+          row(formats.sublist(i, (i + perRow).clamp(0, n)), n == 5 ? 0 : perRow),
+      ]);
     });
   }
 }
 
+/// Las tarjetas se compactan según cuántos formatos tiene el centro.
+enum _CardSize { full, compact, short }
+
 class _FormatCard extends GetView<HomeController> {
-  const _FormatCard(this.format, {required this.compact});
+  const _FormatCard(this.format, this.size);
   final CaptureFormat format;
-  final bool compact;
+  final _CardSize size;
 
   @override
   Widget build(BuildContext context) {
     final f = format, shift = controller.shift;
+    final full = size == _CardSize.full, short = size == _CardSize.short;
     final saved = shift.recordsOf(f), alerts = shift.alertsOf(f), closed = shift.isFinished(f);
     final draft = shift.draftOf(f) != null;
-    final meta = f.isInspection
-        ? 'cada ${shift.configuration.settings.number(f.inspection!.intervalSetting)} min'
-        : 'por ${f.noun.singular.toLowerCase()}';
+    final frequency = f.frequency ??
+        (f.isInspection ? 'cada ${f.inspection!.intervalMinutes} min' : 'por ${f.noun.singular.toLowerCase()}');
+    final gap = short ? 12.0 : 16.0;
     return Container(
-      constraints: const BoxConstraints(minHeight: 280),
-      padding: EdgeInsets.all(compact ? 16 : 24),
+      constraints: BoxConstraints(minHeight: short ? 0 : 280),
+      padding: short ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12) : EdgeInsets.all(full ? 24 : 16),
       decoration:
           BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(16), boxShadow: AppShadows.card),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          if (!compact) ...[
+          if (full) ...[
             Container(
               width: 56,
               height: 56,
@@ -160,42 +171,45 @@ class _FormatCard extends GetView<HomeController> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(f.shortName,
-                  style: compact
-                      ? appText(20, 26, weight: w700, color: AppColors.navy)
-                      : appText(24, 30, weight: w700, color: AppColors.navy)),
-              Text('${shift.codeOf(f)} · $meta', style: appText(14, 20)),
+                  style: full
+                      ? appText(24, 30, weight: w700, color: AppColors.navy)
+                      : appText(20, 26, weight: w700, color: AppColors.navy)),
+              Text('${shift.codeOf(f)} · $frequency', style: appText(14, 24)),
             ]),
           ),
         ]),
-        const SizedBox(height: 16),
+        SizedBox(height: gap),
         IntrinsicHeight(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: compact ? 8 : 12, children: [
-            _Stat('${saved.length}', f.noun.plural, compact),
-            _Stat('$alerts', 'Con alerta', compact, bad: alerts > 0),
-            _Stat('${f.sections.fold(0, (n, s) => n + s.fields.length)}', 'Campos activos', compact),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: full ? 12 : 8, children: [
+            _Stat('${saved.length}', f.noun.plural, size),
+            _Stat('$alerts', 'Con alerta', size, bad: alerts > 0),
+            _Stat('${f.sections.fold(0, (n, s) => n + s.fields.length)}', 'Campos activos', size),
           ]),
         ),
-        const SizedBox(height: 16),
-        Text(
-          closed
-              ? 'Turno terminado'
-              : draft
-                  ? '${f.noun.singular} en captura sin guardar'
-                  : saved.isEmpty
-                      ? 'Turno sin registros'
-                      : 'Último registro ${saved.last.time}',
-          style: appText(14, 20),
-        ),
-        const SizedBox(height: 16),
+        SizedBox(height: gap),
+        // En las tarjetas bajas solo se avisa si quedó algo a medias.
+        if (!short || draft) ...[
+          Text(
+            closed
+                ? 'Turno terminado'
+                : draft
+                    ? '${f.noun.singular} en captura sin guardar'
+                    : saved.isEmpty
+                        ? 'Turno sin registros'
+                        : 'Último registro ${saved.last.time}',
+            style: appText(14, 24),
+          ),
+          SizedBox(height: gap),
+        ],
         const Spacer(),
         AppButton(
           closed ? 'Turno terminado' : (saved.isEmpty && !draft ? 'Iniciar captura' : 'Continuar captura'),
           key: ValueKey('open-${f.id}'),
-          height: 56,
-          fontSize: compact ? 17 : 18,
+          height: short ? 48 : 56,
+          fontSize: 18,
           expand: true,
           tone: closed ? ButtonTone.outline : ButtonTone.navy,
-          trailing: closed ? null : Icons.chevron_right_rounded,
+          trailing: Icons.chevron_right_rounded,
           onTap: closed ? null : () => controller.open(f),
         ),
       ]),
@@ -204,23 +218,31 @@ class _FormatCard extends GetView<HomeController> {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat(this.value, this.label, this.compact, {this.bad = false});
+  const _Stat(this.value, this.label, this.size, {this.bad = false});
   final String value;
   final String label;
-  final bool compact;
+  final _CardSize size;
   final bool bad;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-        child: Container(
-          padding: EdgeInsets.all(compact ? 8 : 12),
-          decoration: BoxDecoration(color: AppColors.muted, borderRadius: BorderRadius.circular(10)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
-            Text(value, style: appText(22, 28, weight: w700, color: bad ? AppColors.error : AppColors.navy)),
-            Text(label, style: appText(12, 16, weight: w600)),
-          ]),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final number = Text(value, style: appText(22, 28, weight: w700, color: bad ? AppColors.error : AppColors.navy));
+    final caption = Text(label, style: appText(12, 16, weight: w600));
+    return Expanded(
+      child: Container(
+        padding: EdgeInsets.all(size == _CardSize.full ? 12 : 8),
+        decoration: BoxDecoration(color: AppColors.muted, borderRadius: BorderRadius.circular(10)),
+        child: size == _CardSize.short
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                spacing: 6,
+                children: [number, Expanded(child: caption)],
+              )
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [number, caption]),
+      ),
+    );
+  }
 }
 
 class _Summary extends StatelessWidget {
@@ -239,7 +261,7 @@ class _Summary extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(value, style: appText(26, 32, weight: w700, color: AppColors.navy)),
-              Text(label, style: appText(13, 18, weight: w600)),
+              Text(label, style: appText(13, 24, weight: w600)),
             ]),
           ),
         ]),

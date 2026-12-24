@@ -24,16 +24,16 @@ class ReviewSlots extends StatelessWidget {
                 SlotState.alert => (AppColors.warning, AppColors.warningSoft),
                 SlotState.missed => (AppColors.error, AppColors.errorSoft),
                 SlotState.current => (AppColors.navy, AppColors.card),
-                SlotState.pending => (AppColors.ink, AppColors.card),
+                SlotState.pending || SlotState.idle => (AppColors.ink, AppColors.card),
               };
               return Tappable(
                 onTap: () => c.openSlot(slot),
                 selected: current,
-                label: 'Revisión ${slot.label}: ${state.label}',
+                label: '${c.format.byUnit ? '' : 'Revisión '}${slot.label}: ${state.label}',
                 radius: 10,
                 minHeight: 52,
                 color: bg,
-                dashed: state == SlotState.pending && !current,
+                dashed: (state == SlotState.pending || state == SlotState.idle) && !current,
                 border: BorderSide(
                   color: current ? AppColors.violet : (bg == AppColors.card ? AppColors.borderStrong : bg),
                   width: 2,
@@ -66,7 +66,7 @@ class SectionTabs extends StatelessWidget {
       decoration:
           BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(14), boxShadow: AppShadows.card),
       child: Row(spacing: 8, children: [
-        for (final s in c.format.sections)
+        for (final s in c.sections)
           Expanded(child: _tab(s, errors.where((e) => e.sectionId == s.id).length)),
       ]),
     );
@@ -155,8 +155,9 @@ class SectionTabs extends StatelessWidget {
       case SectionType.fields:
         bool filled(FormatField f) => r.value(f.id).trim().isNotEmpty;
         final open = s.fields.where((f) => f.required && !filled(f)).length;
+        final manual = s.fields.where((f) => !f.automatic);
         return (
-          '${s.fields.where(filled).length} de ${s.fields.length}${c.format.isInspection ? '' : ' capturados'}',
+          '${manual.where(filled).length} de ${manual.length}',
           pick(open: open > 0, alert: false),
           '${errors > 0 ? errors : open}',
         );

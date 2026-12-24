@@ -142,11 +142,12 @@ class AppButton extends StatelessWidget {
 enum BadgeTone { ok, warning, error, neutral }
 
 class StatusBadge extends StatelessWidget {
-  const StatusBadge(this.text, this.tone, {super.key, this.dot = false, this.solid = false});
+  const StatusBadge(this.text, this.tone, {super.key, this.dot = false, this.solid = false, this.strong = false});
   final String text;
   final BadgeTone tone;
   final bool dot;
   final bool solid;
+  final bool strong;
 
   @override
   Widget build(BuildContext context) {
@@ -168,7 +169,8 @@ class StatusBadge extends StatelessWidget {
           child: Text(text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: appText(12, 16, weight: w600, color: solid ? Colors.white : fg)),
+              style: appText(12, 16, weight: strong ? w700 : w600, color: solid ? Colors.white : fg)
+                  .copyWith(letterSpacing: strong ? .5 : 0)),
         ),
       ]),
     );
@@ -177,10 +179,14 @@ class StatusBadge extends StatelessWidget {
 
 /// Tarjeta blanca con título, ayuda y algo a la derecha.
 class Panel extends StatelessWidget {
-  const Panel({super.key, required this.title, required this.subtitle, required this.children, this.trailing});
+  const Panel({super.key, required this.title, required this.subtitle, required this.children, this.trailing,
+      this.wrapTrailing = false});
   final String title;
   final String subtitle;
   final Widget? trailing;
+
+  /// Va en su propia fila, para no quitarle ancho a la ayuda.
+  final bool wrapTrailing;
   final List<Widget> children;
 
   @override
@@ -196,8 +202,9 @@ class Panel extends StatelessWidget {
                 Text(subtitle, style: appText(14, 20)),
               ]),
             ),
-            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+            if (trailing != null && !wrapTrailing) ...[const SizedBox(width: 12), trailing!],
           ]),
+          if (trailing != null && wrapTrailing) Align(alignment: Alignment.centerLeft, child: trailing),
           ...children,
         ]),
       );
@@ -261,20 +268,24 @@ class AutoGrid extends StatelessWidget {
 
 /// Opción en forma de pastilla (claves de catálogo y campos de selección).
 class ChoiceButton extends StatelessWidget {
-  const ChoiceButton(this.label, {super.key, required this.selected, required this.onTap, this.showCheck = false});
+  const ChoiceButton(this.label, {super.key, required this.selected, required this.onTap, this.showCheck = false,
+      this.small = false});
   final String label;
   final bool selected;
   final bool showCheck;
+
+  /// 44 px, para una fila de opciones dentro de otra pantalla.
+  final bool small;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Tappable(
         onTap: onTap,
         selected: selected,
-        minHeight: 48,
+        minHeight: small ? kTouch : 48,
         color: selected ? AppColors.navy : AppColors.card,
         border: BorderSide(color: selected ? AppColors.navy : AppColors.borderStrong, width: 2),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        padding: EdgeInsets.symmetric(horizontal: small ? 16 : 20, vertical: 10),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (selected && showCheck) ...[
             const Icon(Icons.check_rounded, size: 18, color: Colors.white),
@@ -282,7 +293,7 @@ class ChoiceButton extends StatelessWidget {
           ],
           Flexible(
             child:
-                Text(label, style: appText(15, 22, weight: w700, color: selected ? Colors.white : AppColors.navy)),
+                Text(label, style: appText(small ? 14 : 15, 22, weight: w700, color: selected ? Colors.white : AppColors.navy)),
           ),
         ]),
       );
@@ -322,4 +333,28 @@ class Avatar extends StatelessWidget {
         decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         child: Text(initials, style: appText(fontSize, fontSize * 1.3, weight: w700, color: Colors.white)),
       );
+}
+
+/// Botón de 44 px para una ayuda de captura, con borde o relleno.
+class HelperButton extends StatelessWidget {
+  const HelperButton(this.label, {super.key, required this.icon, required this.onTap, this.filled = false});
+  final String label;
+  final IconData icon;
+  final bool filled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = filled ? Colors.white : AppColors.success;
+    return Tappable(
+      onTap: onTap,
+      color: filled ? AppColors.success : AppColors.card,
+      border: const BorderSide(color: AppColors.success, width: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+        Icon(icon, size: 18, color: fg),
+        Text(label, style: appText(15, 20, weight: w700, color: fg)),
+      ]),
+    );
+  }
 }

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 
+import 'package:production_capture/models/capture_record.dart';
+import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/modules/capture/capture_keyboard.dart';
 
 import 'helpers.dart';
@@ -15,6 +18,7 @@ void main() {
     expect(find.text('Producción de corte · FCD-00198'), findsOneWidget);
 
     await type(tester, 'R-9');
+    await tapKey(tester, 'key-next'); // código SAP, ya viene del rollo anterior
     await tapKey(tester, 'key-next');
     await type(tester, '100.5');
     await tapText(tester, 'Siguiente →');
@@ -106,7 +110,7 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('inspección: una medida fuera pide observaciones', (tester) async {
+  testWidgets('inspección: una medida fuera se guarda con alerta', (tester) async {
     final shift = await pumpApp(tester);
     await tapText(tester, 'Violines');
     await openFormat(tester, 'violins_inspection');
@@ -120,12 +124,89 @@ void main() {
     }
     expect(find.text('Fuera +1 pulg'), findsOneWidget);
     await tapKey(tester, 'save');
-    expect(find.textContaining('Observaciones (medida fuera de tolerancia)'), findsWidgets);
-    await tapText(tester, '+ Se ajustó en sitio');
-    await tapKey(tester, 'save');
+    expect(find.textContaining('guardada con alerta: medida fuera de tolerancia'), findsOneWidget);
     final f = formatOf(shift, 'violins_inspection');
     expect(shift.recordsOf(f), hasLength(6));
     expect(shift.recordsOf(f).last.slot, '660');
+    await closeApp(tester);
+  });
+
+  testWidgets('la etiqueta del rollo llena sus datos', (tester) async {
+    await pumpApp(tester);
+    await openFormat(tester, 'cutting_production');
+    await tapText(tester, 'Escanear etiqueta');
+    await tapText(tester, 'Leer etiqueta');
+    expect(find.textContaining('Código nuevo'), findsOneWidget);
+    await tapText(tester, 'Usar estos datos');
+    final r = Get.find<CaptureController>().record;
+    expect(r.values, containsPair('roll_folio', 'YW40000037'));
+    expect(r.values, containsPair('sap_code', '1000010793'));
+    expect(r.values, containsPair('input_kg', '132'));
+    // El folio de devolución se toma del folio de rollo.
+    expect(r.values, containsPair('return_folio', 'YW40000037'));
+    await closeApp(tester);
+  });
+
+  testWidgets('busca un código SAP con el teclado y lo elige', (tester) async {
+    await pumpApp(tester);
+    await openFormat(tester, 'cutting_production');
+    await tapKey(tester, 'field-sap_code');
+    await type(tester, '14749');
+    expect(find.byKey(const ValueKey('sap-1000014825')), findsNothing);
+    await tapKey(tester, 'sap-1000014749');
+    expect(Get.find<CaptureController>().record.value('sap_code'), '1000014749');
+    expect(find.byType(CaptureKeyboard), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('impresión: el paro de producción se guarda sin captura', (tester) async {
+    final shift = await pumpApp(tester);
+    await openFormat(tester, 'printing_check');
+    await tapText(tester, 'Paro de producción');
+    await tapKey(tester, 'save');
+    expect(shift.recordsOf(formatOf(shift, 'printing_check')).last.disposition, 'Paro de producción');
+    expect(find.text('Sin producción'), findsWidgets);
+    await closeApp(tester);
+  });
+
+  testWidgets('impresión: «Todo conforme» contesta los puntos que faltan', (tester) async {
+    final shift = await pumpApp(tester);
+    await openFormat(tester, 'printing_check');
+    await tapKey(tester, 'point-c15-nonconforming');
+    await tapText(tester, 'Todo conforme');
+    await tapKey(tester, 'save');
+    final points = shift.recordsOf(formatOf(shift, 'printing_check')).last.points;
+    expect(points['c15'], PointAnswer.nonconforming);
+    expect(points['c19'], PointAnswer.conforming);
+    await closeApp(tester);
+  });
+
+  testWidgets('limpieza: se captura cada máquina hasta terminar', (tester) async {
+    final shift = await pumpApp(tester);
+    final f = formatOf(shift, 'cutting_cleaning');
+    await openFormat(tester, 'cutting_cleaning');
+    final c = Get.find<CaptureController>();
+    for (final unit in f.inspection!.units) {
+      expect(c.record.slot, unit);
+      for (final field in c.sections.expand((s) => s.fields)) {
+        c.answerPoint(field, PointAnswer.conforming);
+      }
+      await tapKey(tester, 'save');
+    }
+    expect(shift.recordsOf(f), hasLength(5));
+    expect(c.canStartNew, isFalse);
+    expect(find.textContaining('Ya no hay pendientes'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('kits: el encabezado se corrige con el teclado', (tester) async {
+    await pumpApp(tester);
+    await openFormat(tester, 'sewing_kits');
+    await tapKey(tester, 'header-order');
+    await tapKey(tester, 'key-Borrar');
+    await type(tester, '5');
+    await tapText(tester, 'Ocultar');
+    expect(Get.find<CaptureController>().record.header['order'], 'OP-48195');
     await closeApp(tester);
   });
 
@@ -140,7 +221,7 @@ void main() {
           await tapText(tester, center.name);
           for (final f in shift.formats) {
             await openFormat(tester, f.id);
-            for (final s in f.sections) {
+            for (final s in Get.find<CaptureController>().sections) {
               await tapKey(tester, 'tab-${s.id}');
             }
             await tap(tester, find.byIcon(Icons.home_outlined));

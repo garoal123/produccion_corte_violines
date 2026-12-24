@@ -14,7 +14,7 @@ class ClosingSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final results = c.checker.evaluate(c.record, c.saved);
     final required = results.any((r) => r.requiresNotes);
-    final missing = c.checker.missing(c.record, c.saved).isNotEmpty;
+    final missing = c.errors.isNotEmpty;
     final notes = c.record.notes;
     final focused = c.target?.kind == TargetKind.notes;
     final failed = c.errors.any((e) => e.target?.kind == TargetKind.notes);
@@ -28,10 +28,10 @@ class ClosingSection extends StatelessWidget {
                 r.alert ? (r.requiresNotes ? 'Pide observación' : 'Revisar') : 'Dentro de regla', !r.alert),
           if (results.isEmpty)
             _rule('Campos obligatorios', 'Este formato solo valida campos obligatorios y rangos',
-                missing ? 'Falta capturar' : 'Dentro de regla', !missing),
+                missing ? 'Revisar' : 'Dentro de regla', !missing),
         ]),
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
-          FieldCaption('Observaciones', required ? 'Obligatorias por regla' : 'Opcionales'),
+          FieldCaption('Observaciones generales', required ? 'Obligatorias por regla' : 'Opcionales'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final q in c.quickNotes)
               Tappable(
@@ -39,7 +39,7 @@ class ClosingSection extends StatelessWidget {
                 color: AppColors.muted,
                 dashed: true,
                 border: const BorderSide(color: AppColors.navySoft),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 child: Text('+ $q', style: appText(13, 18, weight: w600, color: AppColors.navy)),
               ),
           ]),
@@ -58,7 +58,7 @@ class ClosingSection extends StatelessWidget {
                   style: appText(16, 24, color: notes.isEmpty ? AppColors.inkMuted : AppColors.navy)),
               Row(spacing: 6, children: [
                 const Icon(Icons.keyboard_outlined, size: 18, color: AppColors.ink),
-                Text('Toca para escribir con el teclado', style: appText(12, 16, weight: w700)),
+                Text('Toca para escribir con el teclado', style: appText(12, 24, weight: w700)),
               ]),
             ]),
           ),

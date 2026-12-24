@@ -5,10 +5,12 @@ import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/modules/capture/capture_header.dart';
 import 'package:production_capture/modules/capture/capture_keyboard.dart';
+import 'package:production_capture/modules/capture/label_scanner.dart';
 import 'package:production_capture/modules/capture/records_panel.dart';
 import 'package:production_capture/modules/capture/section_tabs.dart';
 import 'package:production_capture/modules/capture/sections/catalog_section.dart';
 import 'package:production_capture/modules/capture/sections/closing_section.dart';
+import 'package:production_capture/modules/capture/sections/disposition_panel.dart';
 import 'package:production_capture/modules/capture/sections/fields_section.dart';
 import 'package:production_capture/modules/capture/sections/measures_section.dart';
 import 'package:production_capture/modules/capture/sections/points_section.dart';
@@ -28,7 +30,8 @@ class CaptureScreen extends StatelessWidget {
           canPop: false,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
-            c.keyboardOpen ? c.closeKeyboard() : c.goHome();
+            if (c.keyboardOpen) return c.closeKeyboard();
+            c.scan != ScanStep.closed ? c.setScan(ScanStep.closed) : c.goHome();
           },
           child: Scaffold(
             resizeToAvoidBottomInset: false,
@@ -56,7 +59,11 @@ class CaptureScreen extends StatelessWidget {
                     ),
                     child: ColoredBox(
                       color: AppColors.card,
-                      child: c.keyboardOpen ? CaptureKeyboard(c) : RecordsPanel(c),
+                      child: c.keyboardOpen
+                          ? CaptureKeyboard(c)
+                          : c.scan != ScanStep.closed
+                              ? LabelScanner(c)
+                              : RecordsPanel(c),
                     ),
                   ),
                 );
@@ -87,6 +94,7 @@ class _Main extends StatelessWidget {
               CaptureHeader(c),
               if (c.schedule != null) ReviewSlots(c),
               SectionTabs(c),
+              if (c.asksDisposition) DispositionPanel(c),
               _section(),
             ]),
           ),
@@ -131,7 +139,7 @@ class _Footer extends StatelessWidget {
       child: LayoutBuilder(builder: (context, box) {
         // En pantallas angostas el aviso va arriba de los botones.
         final narrow = box.maxWidth < 760;
-        final message = errors.isEmpty ? null : _message(c.missingText(errors, 2));
+        final message = errors.isEmpty ? null : _message(c.missingText(errors, 1));
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
           if (narrow) ?message,
           Row(spacing: 12, children: [
