@@ -150,6 +150,14 @@ class RecordChecker {
     return MeasureResult(MeasureState.outside, '${diff > 0 ? '+' : '−'}${trimNumber(diff.abs())}${f.unitSuffix}');
   }
 
+  /// Puntos que cumplen de los contestados, sin contar los N/A.
+  static ({int good, int total}) compliance(Iterable<CaptureRecord> records) {
+    final answers = [
+      for (final r in records) for (final a in r.points.values) if (a != PointAnswer.notApplicable) a,
+    ];
+    return (good: answers.where((a) => a == PointAnswer.conforming).length, total: answers.length);
+  }
+
   List<RuleResult> evaluate(CaptureRecord r, List<CaptureRecord> saved) => isIdle(r) ? const [] : [
         for (final rule in format.rules)
           ...switch (rule.type) {
@@ -240,6 +248,7 @@ class RecordChecker {
       }
     }
     final cleaning = format.answers == AnswerSet.cleaning, bad = format.answers.bad;
+    final result = compliance([r]);
     return [
       if (hasMeasures)
         RuleResult(
@@ -253,7 +262,18 @@ class RecordChecker {
           name: cleaning ? 'Actividades de limpieza' : 'Puntos de verificación',
           detail: nonconforming.isEmpty ? 'Ningún punto marcado como «$bad»' : '$bad: ${nonconforming.join(', ')}',
           alert: nonconforming.isNotEmpty,
-          alertText: cleaning ? 'Actividad no realizada' : 'Punto no conforme',
+          alertText: switch (format.answers) {
+            AnswerSet.verification => 'Punto no conforme',
+            AnswerSet.cleaning => 'Actividad no realizada',
+            AnswerSet.compliance => 'Punto que no cumple',
+          },
+        ),
+      if (format.answers == AnswerSet.compliance)
+        RuleResult(
+          name: 'Cumplimiento ${format.noun.pick('del', 'de la')} ${format.noun.singular.toLowerCase()}',
+          detail: result.total == 0
+              ? 'Sin puntos respondidos'
+              : '${result.good} de ${result.total} puntos · ${formatNumber(result.good / result.total * 100)}%',
         ),
     ];
   }

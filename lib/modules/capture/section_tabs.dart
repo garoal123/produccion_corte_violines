@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import 'package:production_capture/logic/inspection_schedule.dart';
 import 'package:production_capture/logic/record_checker.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 
 /// Franjas de revisión del turno con su estado.
@@ -12,41 +14,61 @@ class ReviewSlots extends StatelessWidget {
   const ReviewSlots(this.c, {super.key});
   final CaptureController c;
 
+  static const _perRow = 13;
+
   @override
-  Widget build(BuildContext context) => Row(spacing: 8, children: [
-        for (final slot in c.schedule!.slots)
-          Expanded(
-            child: Builder(builder: (context) {
-              final state = c.slotState(slot);
-              final current = c.record.slot == slot.id;
-              final (fg, bg) = switch (state) {
-                SlotState.complete => (AppColors.ok, AppColors.okSoft),
-                SlotState.alert => (AppColors.warning, AppColors.warningSoft),
-                SlotState.missed => (AppColors.error, AppColors.errorSoft),
-                SlotState.current => (AppColors.navy, AppColors.card),
-                SlotState.pending || SlotState.idle => (AppColors.ink, AppColors.card),
-              };
-              return Tappable(
-                onTap: () => c.openSlot(slot),
-                selected: current,
-                label: '${c.format.byUnit ? '' : 'Revisión '}${slot.label}: ${state.label}',
-                radius: 10,
-                minHeight: 52,
-                color: bg,
-                dashed: (state == SlotState.pending || state == SlotState.idle) && !current,
-                border: BorderSide(
-                  color: current ? AppColors.violet : (bg == AppColors.card ? AppColors.borderStrong : bg),
-                  width: 2,
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  _fit(slot.label, appText(15, 20, weight: w700, color: AppColors.navy)),
-                  _fit(state.label, appText(11, 14, weight: w700, color: fg)),
-                ]),
-              );
-            }),
-          ),
-      ]);
+  Widget build(BuildContext context) {
+    final slots = c.schedule!.slots;
+    if (!c.schedule!.plan.compactSlots) {
+      return Row(spacing: 8, children: [for (final s in slots) Expanded(child: _slot(s))]);
+    }
+    return Column(spacing: 6, children: [
+      for (var i = 0; i < slots.length; i += _perRow)
+        Row(spacing: 6, children: [
+          for (var j = i; j < i + _perRow; j++)
+            Expanded(child: j < slots.length ? _slot(slots[j], compact: true) : const SizedBox()),
+        ]),
+    ]);
+  }
+
+  Widget _slot(ReviewSlot slot, {bool compact = false}) {
+    final plan = c.schedule!.plan;
+    final state = c.slotState(slot);
+    final current = c.record.slot == slot.id;
+    final (fg, bg, sign) = switch (state) {
+      SlotState.complete => (AppColors.ok, AppColors.okSoft, ''),
+      SlotState.alert => (AppColors.warning, AppColors.warningSoft, '!'),
+      SlotState.missed => (AppColors.error, AppColors.errorSoft, '–'),
+      SlotState.current => (AppColors.navy, AppColors.card, '•'),
+      SlotState.pending || SlotState.idle => (AppColors.ink, AppColors.card, '–'),
+    };
+    final text = state == SlotState.pending && plan.unitsOptional ? 'Sin limpiar' : state.label;
+    return Tappable(
+      key: ValueKey('slot-${slot.id}'),
+      onTap: () => c.openSlot(slot),
+      selected: current,
+      label: '${c.format.byUnit ? plan.unitPrefix : 'Revisión '}${slot.label}: $text',
+      radius: 10,
+      minHeight: compact ? 46 : 52,
+      color: bg,
+      dashed: (state == SlotState.pending || state == SlotState.idle) && !current,
+      border: BorderSide(
+        color: current ? AppColors.violet : (bg == AppColors.card ? AppColors.borderStrong : bg),
+        width: 2,
+      ),
+      padding: compact ? const EdgeInsets.all(4) : const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        _fit(slot.label, appText(15, 20, weight: w700, color: AppColors.navy)),
+        // La fuente no trae la palomita: va como icono.
+        if (compact && state == SlotState.complete)
+          SizedBox(height: 14, child: AppIcon(AppIcons.check.withStroke(3), size: 13, color: fg))
+        else if (compact)
+          _fit(sign, appText(12, 14, weight: w700, color: fg))
+        else
+          _fit(text, appText(11, 14, weight: w700, color: fg)),
+      ]),
+    );
+  }
 
   Widget _fit(String text, TextStyle style) => FittedBox(fit: BoxFit.scaleDown, child: Text(text, style: style));
 }
@@ -118,7 +140,7 @@ class SectionTabs extends StatelessWidget {
         border: state == _TabState.missing ? Border.all(color: AppColors.warning, width: 2) : null,
       ),
       child: state == _TabState.ok
-          ? Icon(Icons.check_rounded, size: 18, color: fg)
+          ? AppIcon(AppIcons.check.withStroke(3), size: 15, color: fg)
           : Text(text, style: appText(13, 16, weight: w700, color: fg)),
     );
   }

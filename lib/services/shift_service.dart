@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:get/get.dart';
 
+import 'package:production_capture/logic/format_link.dart';
 import 'package:production_capture/logic/inspection_schedule.dart';
 import 'package:production_capture/logic/numbers.dart';
 import 'package:production_capture/logic/record_checker.dart';
@@ -129,6 +130,15 @@ class ShiftService extends GetxService {
   List<CaptureRecord> recordsOf(CaptureFormat f) => _records[_key(f)] ??= [];
   bool isFinished(CaptureFormat f) => _closed.contains(_key(f));
 
+  /// Toma los datos del formato vinculado, aunque sea de otro centro.
+  bool fillLinked(CaptureFormat f, CaptureRecord record) {
+    final other = configuration.formats.where((x) => x.id == f.link?.formatId && x.active).firstOrNull;
+    if (other == null) return false;
+    return fillFromLink(f, record, recordsOf(f), other, [
+      for (final center in other.codes.keys) ...?_records['$center:${other.id}'],
+    ]);
+  }
+
   /// Registro nuevo que quedó a medias al salir de la captura.
   CaptureRecord? draftOf(CaptureFormat f) => _drafts[_key(f)];
   void keepDraft(CaptureFormat f, CaptureRecord? r) => r == null ? _drafts.remove(_key(f)) : _drafts[_key(f)] = r;
@@ -159,7 +169,7 @@ class ShiftService extends GetxService {
       _now = _now.add(const Duration(minutes: 4));
       keepDraft(f, null);
     }
-    if (schedule != null) list.sort((a, b) => schedule.position(a.slot).compareTo(schedule.position(b.slot)));
+    if (schedule != null && schedule.slots.isNotEmpty) list.sort((a, b) => schedule.position(a.slot).compareTo(schedule.position(b.slot)));
     revision.value++;
   }
 

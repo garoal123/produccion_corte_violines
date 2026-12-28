@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 
 /// Superficie que se toca: color, borde y forma en un solo lugar.
 class Tappable extends StatelessWidget {
@@ -97,8 +98,8 @@ class AppButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
   final ButtonTone tone;
-  final IconData? icon;
-  final IconData? trailing;
+  final IconShape? icon;
+  final IconShape? trailing;
   final bool expand;
   final double height;
   final double fontSize;
@@ -124,14 +125,14 @@ class AppButton extends StatelessWidget {
           mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (icon != null) ...[Icon(icon, size: 20, color: fg), const SizedBox(width: 8)],
+            if (icon != null) ...[AppIcon(icon!, size: 20, color: fg), const SizedBox(width: 8)],
             Flexible(
               child: Text(label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: appText(fontSize, fontSize * 1.4, weight: w700, color: fg)),
             ),
-            if (trailing != null) ...[const SizedBox(width: 8), Icon(trailing, size: 20, color: fg)],
+            if (trailing != null) ...[const SizedBox(width: 8), AppIcon(trailing!, size: 20, color: fg)],
           ],
         ),
       ),
@@ -195,16 +196,18 @@ class Panel extends StatelessWidget {
         decoration:
             BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(16), boxShadow: AppShadows.card),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
-          Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
-                Text(title, style: appText(20, 26, weight: w700, color: AppColors.navy)),
-                Text(subtitle, style: appText(14, 20)),
-              ]),
-            ),
-            if (trailing != null && !wrapTrailing) ...[const SizedBox(width: 12), trailing!],
+          Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
+            Row(spacing: 12, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+                  Text(title, style: appText(20, 26, weight: w700, color: AppColors.navy)),
+                  Text(subtitle, style: appText(14, 24)),
+                ]),
+              ),
+              if (!wrapTrailing) ?trailing,
+            ]),
+            if (wrapTrailing) ?trailing,
           ]),
-          if (trailing != null && wrapTrailing) Align(alignment: Alignment.centerLeft, child: trailing),
           ...children,
         ]),
       );
@@ -232,6 +235,7 @@ class BorderedList extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         foregroundDecoration:
             BoxDecoration(border: Border.all(color: AppColors.border), borderRadius: BorderRadius.circular(12)),
+        padding: const EdgeInsets.all(1),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -288,7 +292,7 @@ class ChoiceButton extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: small ? 16 : 20, vertical: 10),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (selected && showCheck) ...[
-            const Icon(Icons.check_rounded, size: 18, color: Colors.white),
+            AppIcon(AppIcons.check.withStroke(2.6), size: 16, color: Colors.white),
             const SizedBox(width: 8),
           ],
           Flexible(
@@ -339,7 +343,7 @@ class Avatar extends StatelessWidget {
 class HelperButton extends StatelessWidget {
   const HelperButton(this.label, {super.key, required this.icon, required this.onTap, this.filled = false});
   final String label;
-  final IconData icon;
+  final IconShape icon;
   final bool filled;
   final VoidCallback onTap;
 
@@ -352,7 +356,7 @@ class HelperButton extends StatelessWidget {
       border: const BorderSide(color: AppColors.success, width: 2),
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
-        Icon(icon, size: 18, color: fg),
+        AppIcon(icon, size: 18, color: fg),
         Text(label, style: appText(15, 20, weight: w700, color: fg)),
       ]),
     );

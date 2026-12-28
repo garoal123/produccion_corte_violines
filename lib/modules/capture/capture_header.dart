@@ -4,6 +4,7 @@ import 'package:production_capture/logic/record_checker.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 
 /// Registro en pantalla, flechas para cambiar y datos del encabezado.
@@ -15,13 +16,11 @@ class CaptureHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: _inspection
-            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
-            : const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        padding: EdgeInsets.symmetric(horizontal: _inspection ? 16 : 24, vertical: _inspection ? 12 : 16),
         decoration:
             BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(16), boxShadow: AppShadows.card),
         child: Row(children: [
-          _arrow(Icons.chevron_left_rounded, 'Registro anterior', c.previousRecord),
+          _arrow(AppIcons.previous, 'Registro anterior', c.previousRecord),
           const SizedBox(width: 8),
           ConstrainedBox(
             constraints: BoxConstraints(minWidth: _inspection ? 158 : 150, maxWidth: 230),
@@ -38,7 +37,7 @@ class CaptureHeader extends StatelessWidget {
             ]),
           ),
           const SizedBox(width: 8),
-          _arrow(Icons.chevron_right_rounded, 'Registro siguiente', c.nextRecord),
+          _arrow(AppIcons.next, 'Registro siguiente', c.nextRecord),
           SizedBox(width: _inspection ? 16 : 24),
           Expanded(
             child: MediaQuery.sizeOf(context).width > 1100
@@ -51,12 +50,12 @@ class CaptureHeader extends StatelessWidget {
         ]),
       );
 
-  Widget _arrow(IconData icon, String label, VoidCallback onTap) => Tappable(
+  Widget _arrow(IconShape icon, String label, VoidCallback onTap) => Tappable(
         onTap: onTap,
         label: label,
         color: AppColors.card,
         border: const BorderSide(color: AppColors.borderStrong, width: 2),
-        child: SizedBox.square(dimension: 48, child: Icon(icon, size: 28, color: AppColors.navy)),
+        child: SizedBox.square(dimension: 48, child: Center(child: AppIcon(icon.withStroke(2.4), size: 22, color: AppColors.navy))),
       );
 
   Widget _item(HeaderItem h) {
@@ -66,7 +65,9 @@ class CaptureHeader extends StatelessWidget {
       _ => null,
     };
     final value = c.headerValue(h);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [
+    // Lo que se toca mide 44 px y no 40: la diferencia sale del espacio.
+    final spacing = h.editable || options != null ? 0.0 : 4.0;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: spacing, children: [
       Text(h.label.toUpperCase(),
           style: appText(11, 14, weight: w700, color: AppColors.navy).copyWith(letterSpacing: .4)),
       if (h.editable)
@@ -75,7 +76,7 @@ class CaptureHeader extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 40),
           child: Row(spacing: 4, children: [
-            const Icon(Icons.lock_outline_rounded, size: 14, color: AppColors.inkMuted),
+            const AppIcon(AppIcons.lock, size: 14, color: AppColors.inkMuted),
             // Un código no se parte: se encoge si no cabe.
             Expanded(
               child: value.contains(' ')
@@ -91,7 +92,7 @@ class CaptureHeader extends StatelessWidget {
       else
         Container(
           height: kTouch,
-          padding: const EdgeInsets.only(left: 12, right: 4),
+          padding: const EdgeInsets.only(left: 12, right: 10),
           decoration: BoxDecoration(
             color: AppColors.card,
             borderRadius: BorderRadius.circular(10),
@@ -102,12 +103,15 @@ class CaptureHeader extends StatelessWidget {
               value: value,
               isExpanded: true,
               isDense: false,
-              icon: const Icon(Icons.expand_more_rounded, size: 20, color: AppColors.navy),
+              icon: const Padding(
+                padding: EdgeInsets.only(left: 6),
+                child: AppIcon(AppIcons.down, size: 13, color: AppColors.navy),
+              ),
               borderRadius: BorderRadius.circular(12),
               style: appText(15, 20, weight: w600, color: AppColors.navy).copyWith(fontFamily: 'Nunito Sans'),
               items: [
                 for (final o in options)
-                  DropdownMenuItem(value: o, child: Text(o, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: o, child: Text(o, maxLines: 1, softWrap: false, overflow: TextOverflow.clip)),
               ],
               onChanged: (v) => c.setHeader(h.source, v!),
             ),
@@ -131,13 +135,13 @@ class CaptureHeader extends StatelessWidget {
       color: AppColors.card,
       border: BorderSide(color: on ? AppColors.violet : AppColors.borderStrong, width: 2),
       shadow: on ? AppShadows.focusSmall : null,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      child: Row(spacing: 4, children: [
+      padding: const EdgeInsets.only(left: 10, right: 6),
+      child: Row(spacing: 2, children: [
         Expanded(
           child: Text(value.isEmpty ? 'Capturar' : _breakable(value),
               style: appText(15, 20, weight: w600, color: AppColors.navy)),
         ),
-        const Icon(Icons.edit_outlined, size: 14, color: AppColors.ink),
+        const AppIcon(AppIcons.edit, size: 14, color: AppColors.ink),
       ]),
     );
   }

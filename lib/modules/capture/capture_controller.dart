@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:get/get.dart';
 
 import 'package:production_capture/logic/inspection_schedule.dart';
@@ -97,8 +99,15 @@ class CaptureController extends GetxController {
     final r = CaptureRecord(slot: schedule?.nextSlot(saved) ?? '')
       ..equipment = _equipment
       ..group = _group;
-    final order = format.orderField;
-    if (format.isInspection) {
+    final order = format.orderField, unitField = schedule?.plan.unitField;
+    final linked = _shift.fillLinked(format, r);
+    if (unitField != null) {
+      if (!linked) {
+        final last = saved.fold(0, (n, x) => math.max(n, int.tryParse(x.value(unitField)) ?? 0));
+        r.values[unitField] = '${last + 1}';
+        if (order != null && saved.isNotEmpty) r.values[order] = saved.last.value(order);
+      }
+    } else if (format.isInspection) {
       final last = order == null ? null : saved.where((x) => x.value(order).isNotEmpty).lastOrNull;
       if (last != null) {
         r.values[order!] = last.value(order);
@@ -110,7 +119,7 @@ class CaptureController extends GetxController {
     return r;
   }
 
-  /// Por máquina o área ya no hay nada nuevo que capturar cuando están todas.
+  /// Por unidad ya no hay nada nuevo que capturar cuando están todas.
   bool get canStartNew => !format.byUnit || schedule!.nextSlot(saved).isNotEmpty;
   int get _count => saved.length + (canStartNew ? 1 : 0);
 
@@ -196,7 +205,11 @@ class CaptureController extends GetxController {
   }
 
   String nameOf(CaptureRecord r, int i) {
-    if (format.byUnit) return schedule!.label(r.slot);
+    final plan = schedule?.plan;
+    if (plan?.unitField case final field?) {
+      return '${noun.singular} ${r.value(field).isEmpty ? i + 1 : r.value(field)}';
+    }
+    if (format.byUnit) return '${plan!.unitPrefix}${schedule!.label(r.slot)}';
     if (schedule != null) return '${noun.singular} ${schedule!.label(r.slot)}';
     final own = noun.nameField == null ? '' : r.value(noun.nameField!).trim();
     return '${noun.singular} ${own.isEmpty || r.time.isEmpty ? i + 1 : own}';
@@ -218,8 +231,18 @@ class CaptureController extends GetxController {
         HeaderSource.shift => '${shortDate(_shift.now)} · ${_shift.shift.name}',
         HeaderSource.reviewReason => schedule?.reason(record, saved) ?? '',
         HeaderSource.sapCode => switch (record.value(format.sapField?.id ?? '')) { '' => '—', final code => code },
+        HeaderSource.compliance => _compliance(),
         HeaderSource.progress => '${saved.length} de ${schedule?.slots.length ?? 0}',
       };
+
+  /// «91.7% · 3 kits» de la orden en pantalla.
+  String _compliance() {
+    final order = format.orderField;
+    final list = [for (final r in saved) if (order == null || r.value(order) == record.value(order)) r];
+    final result = RecordChecker.compliance(list);
+    if (result.total == 0) return 'Sin registros';
+    return '${formatNumber(result.good / result.total * 100, 1)}% · ${noun.count(list.length)}';
+  }
 
   /// Lo que se corrigió en este registro, o lo del último que se guardó.
   String _editableHeader(HeaderItem h) =>
@@ -260,7 +283,7 @@ class CaptureController extends GetxController {
     if (r != null && idleOf(r)) return SlotState.idle;
     if (r != null) return alertOf(r) ? SlotState.alert : SlotState.complete;
     if (isNew && record.slot == slot.id) return SlotState.current;
-    if (format.byUnit) return SlotState.pending;
+    if (format.byUnit && !schedule!.plan.unitsInOrder) return SlotState.pending;
     final p = schedule!.position(slot.id);
     final last = saved.isEmpty ? -1 : schedule!.position(saved.last.slot);
     final current = schedule!.slots.isEmpty ? -1 : schedule!.position(pendingRecord.slot);
@@ -590,6 +613,7 @@ class CaptureController extends GetxController {
   /// Antes de guardar: fija el encabezado y quita lo que no corresponde.
   void _tidy() {
     record.sapQuery = '';
+    record.linkedFields.clear();
     for (final h in format.header) {
       if (h.editable) record.header[h.id] = _editableHeader(h);
     }
@@ -632,11 +656,13 @@ class CaptureController extends GetxController {
     }
     target = null;
     update();
-    final open = schedule?.slots.where((s) => !saved.any((r) => r.slot == s.id)).length ?? 0;
+    final open = schedule == null || schedule!.plan.unitsOptional
+        ? 0
+        : schedule!.slots.where((s) => !saved.any((r) => r.slot == s.id)).length;
     final ok = await FinishDialog.show(
       formatName: format.shortName,
       savedText: noun.count(saved.length),
-      message: '${open == 0 ? '' : format.byUnit ? 'Faltan $open por capturar. ' : open == 1 ? 'Queda 1 revisión sin capturar. ' : 'Quedan $open revisiones sin capturar. '}'
+      message: '${open == 0 ? '' : format.byUnit ? '${open == 1 ? 'Falta' : 'Faltan'} $open por capturar. ' : open == 1 ? 'Queda 1 revisión sin capturar. ' : 'Quedan $open revisiones sin capturar. '}'
           'Al terminar, el turno llega a la plataforma como Cerrado para que Producción lo revise.',
     );
     if (!ok) return;

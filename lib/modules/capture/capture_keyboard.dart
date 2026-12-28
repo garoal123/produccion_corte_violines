@@ -7,6 +7,7 @@ import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/modules/capture/side_panel_header.dart';
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/key_button.dart';
 
 /// Marca del texto de ayuda que se dibuja como la tecla de mayúscula.
@@ -91,7 +92,7 @@ class CaptureKeyboard extends StatelessWidget {
               if (i > 0)
                 const WidgetSpan(
                     alignment: PlaceholderAlignment.middle,
-                    child: Icon(Icons.arrow_upward_rounded, size: 13, color: AppColors.ink)),
+                    child: AppIcon(AppIcons.shift, size: 13, color: AppColors.ink)),
               TextSpan(text: part),
             ],
           ]),
@@ -137,7 +138,7 @@ class _NumberKeys extends StatelessWidget {
         final k = math.min(math.min((box.maxWidth - 3 * gap) / 4, (box.maxHeight - 4 * gap) / 5), 96.0);
         final fraction = type == FieldType.fraction, time = type == FieldType.time;
         Widget key(String label, VoidCallback? onTap,
-                {KeyTone tone = KeyTone.normal, String? say, IconData? icon, double size = 26, int span = 1}) =>
+                {KeyTone tone = KeyTone.normal, String? say, IconShape? icon, double size = 26, int span = 1}) =>
             SizedBox(
               width: k * span + gap * (span - 1),
               height: k,
@@ -150,7 +151,7 @@ class _NumberKeys extends StatelessWidget {
         final rows = [
           [
             digit('7'), digit('8'), digit('9'), //
-            key('⌫', c.backspace, tone: KeyTone.function, say: 'Borrar', icon: Icons.backspace_outlined),
+            key('⌫', c.backspace, tone: KeyTone.function, say: 'Borrar', icon: AppIcons.backspace),
           ],
           [
             digit('4'), digit('5'), digit('6'), //
@@ -196,7 +197,7 @@ class _TextKeys extends StatelessWidget {
           return slot(KeyButton(label, () => c.typeText(ch), key: ValueKey('key-$ch'), fontSize: 19, radius: 8));
         }
 
-        Widget fn(String label, VoidCallback onTap, String say, {bool active = false, IconData? icon, int flex = 1}) =>
+        Widget fn(String label, VoidCallback onTap, String say, {bool active = false, IconShape? icon, int flex = 1}) =>
             slot(
               KeyButton(label, onTap,
                   key: ValueKey('key-$say'),
@@ -211,10 +212,10 @@ class _TextKeys extends StatelessWidget {
         final rows = [
           for (final r in ['1234567890', 'qwertyuiop', 'asdfghjklñ']) [for (final ch in r.split('')) letter(ch)],
           [
-            fn('⇧', c.toggleShift, 'Mayúscula', active: upper, icon: Icons.arrow_upward_rounded),
+            fn('⇧', c.toggleShift, 'Mayúscula', active: upper, icon: AppIcons.shift),
             for (final ch in 'zxcvbnm'.split('')) letter(ch),
             fn('´', c.toggleAccent, 'Acento', active: c.accentKey),
-            fn('⌫', c.backspace, 'Borrar', icon: Icons.backspace_outlined),
+            fn('⌫', c.backspace, 'Borrar', icon: AppIcons.backspace),
           ],
           [
             letter(','), letter('.'), letter('-'), //

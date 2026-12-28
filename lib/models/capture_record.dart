@@ -67,6 +67,9 @@ class CaptureRecord {
   RollLabel? label;
   final Set<String> labelFields = {};
 
+  /// Campos que se llenaron desde otro formato, con el nombre de ese formato.
+  final Map<String, String> linkedFields = {};
+
   /// Lo que se teclea para buscar un código SAP.
   String sapQuery = '';
 
@@ -107,6 +110,7 @@ class CaptureRecord {
     r.points.addAll(points);
     r.header.addAll(header);
     r.labelFields.addAll(labelFields);
+    r.linkedFields.addAll(linkedFields);
     return r;
   }
 }

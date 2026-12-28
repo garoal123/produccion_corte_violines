@@ -10,15 +10,15 @@ class ReviewSlot {
   final String id;
 
   /// Minutos desde la medianoche del día en que empezó el turno; null si la
-  /// franja es una máquina o un área.
+  /// franja es una unidad.
   final int? minutes;
   final String label;
 }
 
 /// Reparte el turno en revisiones según la frecuencia configurada, o en una
-/// captura por máquina o área.
+/// captura por unidad. Vacía si las unidades no se conocen de antemano.
 List<ReviewSlot> buildSlots(InspectionPlan plan, Shift shift) {
-  if (plan.units.isNotEmpty) return [for (final u in plan.units) ReviewSlot(u, null, u)];
+  if (plan.byUnit) return [for (final u in plan.units) ReviewSlot(u, null, u)];
   final start = parseTime(shift.start)!;
   var end = parseTime(shift.end)!;
   if (end <= start) end += 1440;
@@ -62,8 +62,9 @@ class InspectionSchedule {
   String label(String slotId) => slots.where((s) => s.id == slotId).firstOrNull?.label ?? 'extra';
 
   /// La siguiente franja libre después de la última revisión guardada. Por
-  /// máquina o área, la primera que falte. Vacía si ya no quedan.
+  /// unidad, la primera que falte. Vacía si ya no quedan.
   String nextSlot(List<CaptureRecord> saved) {
+    if (plan.unitField != null) return '${saved.length + 1}';
     final used = {for (final r in saved) r.slot};
     final free = [for (final s in slots) if (!used.contains(s.id)) s];
     if (free.isEmpty) return '';
@@ -143,15 +144,22 @@ class InspectionSchedule {
     final once = s.oncePer;
     if (once == null) return null;
     final first = previous(record, saved)
-        .where((r) => once == OncePer.shift || _order(r) == _order(record))
+        .where((r) => once != OncePer.order || _order(r) == _order(record))
         .firstOrNull;
     if (first == null) return null;
-    final per = once == OncePer.shift ? 'turno' : plan.orderNoun;
+    final (per, again) = switch (once) {
+      OncePer.shift => ('turno', 'en el siguiente turno'),
+      OncePer.week => ('semana', 'la siguiente semana'),
+      OncePer.order => (
+          plan.orderNoun,
+          'si cambia ${plan.orderNounFeminine ? 'la' : 'el'} ${plan.orderNoun}',
+        ),
+    };
+    final where = format.byUnit ? '${format.noun.singular.toLowerCase()} de' : 'revisión';
     return SectionDone(
       notApplicable: false,
       title: 'Se llena una vez por $per',
-      text: 'Ya se capturó en la revisión ${label(first.slot)} (${first.time}). '
-          '${once == OncePer.shift ? 'Se vuelve a pedir en el siguiente turno.' : 'Se vuelve a pedir si cambia ${plan.orderNounFeminine ? 'la' : 'el'} $per.'}',
+      text: 'Ya se capturó en la $where ${label(first.slot)} (${first.time}). Se vuelve a pedir $again.',
     );
   }
 }

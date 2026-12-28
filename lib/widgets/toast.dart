@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 
 /// Aviso breve al pie de la pantalla. Se conserva al cambiar de ruta.
 class ToastService extends GetxService {
@@ -56,8 +57,8 @@ class ToastHost extends StatelessWidget {
                       boxShadow: AppShadows.raised,
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(error ? Icons.error_outline_rounded : Icons.check_rounded,
-                          size: 20, color: error ? const Color(0xFFFF9AA8) : const Color(0xFF6FD39B)),
+                      AppIcon(AppIcons.check.withStroke(2.6),
+                          size: 18, color: error ? const Color(0xFFFF9AA8) : const Color(0xFF6FD39B)),
                       const SizedBox(width: 10),
                       Flexible(
                         child: Text(t.message.value, style: appText(15, 21, weight: w600, color: Colors.white)),

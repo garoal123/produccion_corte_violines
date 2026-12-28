@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import 'package:production_capture/services/shift_service.dart';
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 
 /// Título del panel lateral (teclado o etiqueta), con cambiar de lado y
@@ -22,20 +23,20 @@ class SidePanelHeader extends StatelessWidget {
       ),
       SizedBox(
         width: 128,
-        child: Obx(() => _tool(Icons.swap_horiz_rounded, left.value ? 'Pasar a la derecha' : 'Pasar a la izquierda',
+        child: Obx(() => _tool(AppIcons.swap, left.value ? 'Pasar a la derecha' : 'Pasar a la izquierda',
             () => left.value = !left.value)),
       ),
-      _tool(Icons.close_rounded, 'Ocultar', onClose),
+      _tool(AppIcons.close, 'Ocultar', onClose),
     ]);
   }
 
-  Widget _tool(IconData icon, String label, VoidCallback onTap) => Tappable(
+  Widget _tool(IconShape icon, String label, VoidCallback onTap) => Tappable(
         onTap: onTap,
         color: AppColors.card,
         border: const BorderSide(color: AppColors.navy),
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-          Icon(icon, size: 16, color: AppColors.navy),
+          AppIcon(icon, size: 16, color: AppColors.navy),
           Flexible(
             child: Text(label,
                 textAlign: TextAlign.center, style: appText(13, 16, weight: w700, color: AppColors.navy)),

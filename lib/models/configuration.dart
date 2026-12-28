@@ -124,11 +124,15 @@ enum FormatKind { production, inspection }
 /// Cómo se contestan los puntos de un formato.
 enum AnswerSet {
   verification('Conforme', 'No conforme'),
-  cleaning('Realizada', 'No realizada');
+  cleaning('Realizada', 'No realizada'),
+  compliance('Cumple', 'No cumple', canSkip: false);
 
-  const AnswerSet(this.good, this.bad);
+  const AnswerSet(this.good, this.bad, {this.canSkip = true});
   final String good;
   final String bad;
+
+  /// Ofrece también «N/A».
+  final bool canSkip;
 }
 
 /// Estado de la máquina en una revisión. Si no captura, se guarda vacía.
@@ -156,6 +160,7 @@ class CaptureFormat {
         answers = AnswerSet.values.byName(j['answers'] as String? ?? 'verification'),
         dispositions = _list(j['dispositions'], Disposition.fromJson),
         inspection = j['inspection'] == null ? null : InspectionPlan.fromJson(j['inspection'] as Json),
+        link = j['link'] == null ? null : FormatLink.fromJson(j['link'] as Json),
         header = _list(j['header'], HeaderItem.fromJson),
         rules = _list(j['rules'], FormatRule.fromJson),
         sections = _list(j['sections'], FormatSection.fromJson);
@@ -182,6 +187,9 @@ class CaptureFormat {
   final AnswerSet answers;
   final List<Disposition> dispositions;
   final InspectionPlan? inspection;
+
+  /// Formato del que un registro nuevo toma sus datos.
+  final FormatLink? link;
   final List<HeaderItem> header;
   final List<FormatRule> rules;
 
@@ -190,8 +198,8 @@ class CaptureFormat {
 
   bool get isInspection => inspection != null;
 
-  /// Una captura por máquina o área, en vez de por hora.
-  bool get byUnit => inspection?.units.isNotEmpty ?? false;
+  /// Una captura por máquina, área, carro o kit, en vez de por hora.
+  bool get byUnit => inspection?.byUnit ?? false;
 
   /// Secciones con algo que llenar en la unidad [unit].
   List<FormatSection> sectionsFor(String unit) => [
@@ -206,6 +214,20 @@ class CaptureFormat {
 
   FormatField? get sapField =>
       sections.expand((s) => s.fields).where((f) => f.type == FieldType.sap).firstOrNull;
+}
+
+/// Dos formatos que registran lo mismo en distinto momento, como la entrega de
+/// un kit en Corte y su revisión en Costura.
+class FormatLink {
+  FormatLink.fromJson(Json j)
+      : formatId = j['format'] as String,
+        pairs = _list(j['pairs'], (p) => (value: p['value'] as String, other: p['other'] as String));
+
+  final String formatId;
+
+  /// Dato propio y su igual en el otro formato. Con «header:» sale del
+  /// encabezado; si no, es un campo.
+  final List<({String value, String other})> pairs;
 }
 
 /// Cómo se llama cada registro: rollo, actividad, kit o revisión.
@@ -235,15 +257,40 @@ class RecordNoun {
 /// Cómo se reparten las revisiones de una inspección en el turno.
 class InspectionPlan {
   InspectionPlan.fromJson(Json j)
-      : units = _strings(j['units']),
+      : units = [
+          ..._strings(j['units']),
+          for (var i = 1; i <= (j['unit_count'] as int? ?? 0); i++) '$i',
+        ],
+        unitPrefix = j['unit_prefix'] as String? ?? '',
+        unitField = j['unit_field'] as String?,
+        unitsInOrder = j['units_in_order'] as bool? ?? false,
+        unitsOptional = j['units_optional'] as bool? ?? false,
+        compactSlots = j['compact_slots'] as bool? ?? false,
         intervalMinutes = j['interval_minutes'] as int? ?? 0,
         labelAsRange = j['slot_label'] == 'range',
         initialReview = j['initial_review'] as bool? ?? false,
         orderNoun = j['order_noun'] as String? ?? 'orden',
         orderNounFeminine = j['order_noun_feminine'] as bool? ?? true;
 
-  /// Máquinas o áreas por revisar una vez en el turno; vacío va por hora.
+  /// Máquinas, áreas o carros por revisar una vez en el turno; vacío va por
+  /// hora, salvo que haya [unitField].
   final List<String> units;
+
+  /// Va antes del nombre de la unidad: «Carro 4».
+  final String unitPrefix;
+
+  /// Campo que numera las unidades cuando no hay una lista: se captura una por
+  /// cada kit que llegue.
+  final String? unitField;
+
+  /// Tocan en orden: dejar una atrás la marca «Sin revisión».
+  final bool unitsInOrder;
+
+  /// Se puede terminar el turno sin haberlas capturado todas.
+  final bool unitsOptional;
+
+  /// Las franjas son muchas: van en varias filas y con signos.
+  final bool compactSlots;
   final int intervalMinutes;
 
   /// true: «06 a 07», una por intervalo. false: «08:00», al cumplirse.
@@ -251,6 +298,8 @@ class InspectionPlan {
   final bool initialReview;
   final String orderNoun;
   final bool orderNounFeminine;
+
+  bool get byUnit => units.isNotEmpty || unitField != null;
 }
 
 enum HeaderSource {
@@ -265,7 +314,10 @@ enum HeaderSource {
   sapCode,
 
   /// Unidades capturadas de las que tocan en el turno.
-  progress;
+  progress,
+
+  /// Porcentaje de puntos que cumplen en la orden.
+  compliance;
 
   static HeaderSource parse(String v) => switch (v) {
         'review_reason' => reviewReason,
@@ -344,7 +396,7 @@ enum SectionType {
 }
 
 /// Secciones que se llenan una sola vez.
-enum OncePer { shift, order }
+enum OncePer { shift, week, order }
 
 class FormatSection {
   FormatSection.fromJson(Json j)

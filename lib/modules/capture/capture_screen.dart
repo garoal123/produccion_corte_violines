@@ -16,6 +16,7 @@ import 'package:production_capture/modules/capture/sections/measures_section.dar
 import 'package:production_capture/modules/capture/sections/points_section.dart';
 import 'package:production_capture/services/shift_service.dart';
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 import 'package:production_capture/widgets/top_bar.dart';
 
@@ -92,7 +93,7 @@ class _Main extends StatelessWidget {
             padding: const EdgeInsets.all(24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
               CaptureHeader(c),
-              if (c.schedule != null) ReviewSlots(c),
+              if (c.schedule?.slots.isNotEmpty ?? false) ReviewSlots(c),
               SectionTabs(c),
               if (c.asksDisposition) DispositionPanel(c),
               _section(),
@@ -136,38 +137,46 @@ class _Footer extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
       decoration: const BoxDecoration(
           color: AppColors.card, border: Border(top: BorderSide(color: AppColors.border))),
-      child: LayoutBuilder(builder: (context, box) {
-        // En pantallas angostas el aviso va arriba de los botones.
-        final narrow = box.maxWidth < 760;
-        final message = errors.isEmpty ? null : _message(c.missingText(errors, 1));
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
-          if (narrow) ?message,
-          Row(spacing: 12, children: [
-            AppButton('Descartar', tone: ButtonTone.danger, onTap: c.discard),
-            if (narrow) const Spacer() else Expanded(child: message ?? const SizedBox()),
-            if (c.hasNextSection)
-              AppButton(narrow ? 'Siguiente' : 'Siguiente sección',
-                  tone: ButtonTone.outline, trailing: Icons.chevron_right_rounded, onTap: c.nextSection),
-            AppButton(
-              !c.isNew
-                  ? 'Guardar cambios'
-                  : c.format.isInspection
-                      ? 'Guardar ${c.noun.singular.toLowerCase()}'
-                      : 'Guardar y siguiente ${c.noun.singular.toLowerCase()}',
-              key: const ValueKey('save'),
-              tone: ButtonTone.success,
-              icon: Icons.check_rounded,
-              onTap: c.save,
-            ),
-          ]),
-        ]);
-      }),
+      // Si el aviso no cabe junto a los botones, estos bajan a otra fila.
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
+              AppButton('Descartar', tone: ButtonTone.danger, onTap: c.discard),
+              if (errors.isNotEmpty) Flexible(child: _message(c.missingText(errors, 1))),
+            ]),
+            Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
+              if (c.hasNextSection)
+                AppButton('Siguiente sección',
+                    tone: ButtonTone.outline, trailing: AppIcons.next, onTap: c.nextSection),
+              Flexible(
+                child: AppButton(
+                  !c.isNew
+                      ? 'Guardar cambios'
+                      : c.format.isInspection
+                          ? 'Guardar ${c.noun.singular.toLowerCase()}'
+                          : 'Guardar y siguiente ${c.noun.singular.toLowerCase()}',
+                  key: const ValueKey('save'),
+                  tone: ButtonTone.success,
+                  icon: AppIcons.check,
+                  onTap: c.save,
+                ),
+              ),
+            ]),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _message(String text) => Row(spacing: 6, children: [
-        const Icon(Icons.error_outline_rounded, size: 18, color: AppColors.error),
-        Expanded(
+  Widget _message(String text) => Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+        const AppIcon(AppIcons.alert, size: 18, color: AppColors.error),
+        Flexible(
           child: Text('Falta: $text',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,

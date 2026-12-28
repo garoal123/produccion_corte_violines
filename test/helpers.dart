@@ -9,6 +9,7 @@ import 'package:get/get.dart';
 import 'package:production_capture/main.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/services/shift_service.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/toast.dart';
 
 Json readDemo(String name) => jsonDecode(File('assets/demo/$name.json').readAsStringSync()) as Json;
@@ -53,6 +54,8 @@ Future<void> tap(WidgetTester tester, Finder f) async {
   await tester.tap(f.first);
   await settle(tester);
 }
+
+Finder icon(IconShape shape) => find.byWidgetPredicate((w) => w is AppIcon && w.shape == shape);
 
 Future<void> tapText(WidgetTester tester, String text) => tap(tester, find.text(text));
 Future<void> tapKey(WidgetTester tester, String key) => tap(tester, find.byKey(ValueKey(key)));

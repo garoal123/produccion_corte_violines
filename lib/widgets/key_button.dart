@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 
 enum KeyTone { normal, function, confirm }
@@ -17,7 +18,7 @@ class KeyButton extends StatelessWidget {
   final VoidCallback? onTap;
   final KeyTone tone;
   final String? semantics;
-  final IconData? icon;
+  final IconShape? icon;
   final bool active;
   final double fontSize;
   final double radius;
@@ -44,7 +45,7 @@ class KeyButton extends StatelessWidget {
         shadow: const [BoxShadow(color: Color(0x2E191862), offset: Offset(0, 1))],
         child: Center(
           child: icon != null
-              ? Icon(icon, size: 22, color: fg)
+              ? AppIcon(icon!, size: 22, color: fg)
               : Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: FittedBox(

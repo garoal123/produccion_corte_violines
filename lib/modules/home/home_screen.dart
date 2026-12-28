@@ -5,6 +5,7 @@ import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/modules/home/home_controller.dart';
 import 'package:production_capture/services/shift_service.dart';
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 import 'package:production_capture/widgets/top_bar.dart';
 
@@ -79,11 +80,11 @@ class HomeScreen extends GetView<HomeController> {
   }
 
   Widget _summary() => AutoGrid(minWidth: 240, gap: 16, children: [
-        _Summary(Icons.check_rounded, '${_shift.savedCount}', 'Registros guardados'),
-        _Summary(Icons.error_outline_rounded, '${_shift.alertCount}', 'Con alerta de regla'),
-        _Summary(Icons.schedule_rounded, _shift.lastSaved, 'Último registro guardado'),
+        _Summary(AppIcons.done.withStroke(1.8), '${_shift.savedCount}', 'Registros guardados'),
+        _Summary(AppIcons.alert.withStroke(1.8), '${_shift.alertCount}', 'Con alerta de regla'),
+        _Summary(AppIcons.clock, _shift.lastSaved, 'Último registro guardado'),
         // Dato de ejemplo, como en el prototipo: aún no hay sincronización.
-        _Summary(Icons.sync_rounded, _shift.shift.start, 'Configuración sincronizada'),
+        _Summary(AppIcons.sync, _shift.shift.start, 'Configuración sincronizada'),
       ]);
 }
 
@@ -164,7 +165,7 @@ class _FormatCard extends GetView<HomeController> {
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: AppColors.border),
               ),
-              child: const Icon(Icons.description_outlined, size: 30, color: AppColors.navy),
+              child: const Center(child: AppIcon(AppIcons.format, size: 30, color: AppColors.navy)),
             ),
             const SizedBox(width: 16),
           ],
@@ -209,7 +210,7 @@ class _FormatCard extends GetView<HomeController> {
           fontSize: 18,
           expand: true,
           tone: closed ? ButtonTone.outline : ButtonTone.navy,
-          trailing: Icons.chevron_right_rounded,
+          trailing: AppIcons.next,
           onTap: closed ? null : () => controller.open(f),
         ),
       ]),
@@ -247,7 +248,7 @@ class _Stat extends StatelessWidget {
 
 class _Summary extends StatelessWidget {
   const _Summary(this.icon, this.value, this.label);
-  final IconData icon;
+  final IconShape icon;
   final String value;
   final String label;
 
@@ -257,7 +258,7 @@ class _Summary extends StatelessWidget {
         decoration:
             BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(12), boxShadow: AppShadows.card),
         child: Row(spacing: 16, children: [
-          Icon(icon, size: 28, color: AppColors.navy),
+          AppIcon(icon, size: 28, color: AppColors.navy),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(value, style: appText(26, 32, weight: w700, color: AppColors.navy)),

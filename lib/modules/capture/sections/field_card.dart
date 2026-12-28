@@ -55,8 +55,26 @@ class FieldCard extends StatelessWidget {
         border: BorderSide(
             color: error ? AppColors.error : (focused ? AppColors.violet : AppColors.borderStrong), width: 2),
         shadow: focused ? AppShadows.focus : null,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child: Stack(fit: StackFit.passthrough, children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14), child: _content()),
+          // La pastilla mide 28 px, pero se toca en 44.
+          if (actionText != null)
+            Positioned(
+              right: 18,
+              bottom: 14 - (kTouch - 28) / 2,
+              child: Semantics(
+                button: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onAction,
+                  child: SizedBox(height: kTouch, child: Center(widthFactor: 1, child: _action())),
+                ),
+              ),
+            ),
+        ]),
+      );
+
+  Widget _content() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
             Expanded(child: Text(label, style: appText(13, 16, weight: w700, color: AppColors.navy))),
             if (required) Text('Obligatorio', style: appText(13, 16, weight: w700, color: AppColors.error)),
@@ -72,10 +90,11 @@ class FieldCard extends StatelessWidget {
                       ? appText(12, 15, weight: w700)
                       : appText(11, 24, weight: w700).copyWith(letterSpacing: .44)),
             ),
-            if (actionText != null) _action(),
+            // El lugar que ocupa la pastilla.
+            if (actionText != null)
+              Visibility.maintain(visible: false, child: ExcludeSemantics(child: _action())),
           ]),
-        ]),
-      );
+        ]);
 
   Widget _value() => value.isEmpty
       ? Text(placeholder, style: appText(16, 24, weight: w600, color: AppColors.inkMuted))
@@ -87,31 +106,21 @@ class FieldCard extends StatelessWidget {
           style: appText(valueSize, valueSize == 18 ? 24 : valueSize + 8, weight: w700, color: AppColors.navy),
         );
 
-  /// La pastilla mide 28 px, pero se toca en 44.
-  Widget _action() => Semantics(
-        button: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onAction,
+  Widget _action() => ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 134),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
           child: Container(
-            height: kTouch,
-            alignment: Alignment.center,
-            child: Container(
-              height: 28,
-              constraints: const BoxConstraints(maxWidth: 140),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: AppColors.muted,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: AppColors.borderStrong),
-              ),
-              child: Center(
-                widthFactor: 1,
-                child: Text(actionText!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: appText(12, 16, weight: w700, color: AppColors.navy)),
-              ),
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: AppColors.muted,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: AppColors.borderStrong),
+            ),
+            child: Center(
+              widthFactor: 1,
+              child: Text(actionText!, maxLines: 1, style: appText(12, 16, weight: w700, color: AppColors.navy)),
             ),
           ),
         ),

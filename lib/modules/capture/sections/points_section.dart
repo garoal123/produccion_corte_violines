@@ -4,9 +4,10 @@ import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 
-/// Puntos de verificación o actividades de limpieza, con tres respuestas.
+/// Puntos de verificación o actividades de limpieza, con dos o tres respuestas.
 class PointsSection extends StatelessWidget {
   const PointsSection(this.c, {super.key});
   final CaptureController c;
@@ -19,15 +20,16 @@ class PointsSection extends StatelessWidget {
     final help = switch (s.oncePer) {
       OncePer.shift => 'Se llena una vez por turno, al inicio.',
       OncePer.order => 'Se llena una vez por ${c.schedule?.plan.orderNoun ?? 'orden'}, antes de imprimir.',
-      null => cleaning ? 'Marca cada actividad.' : 'Marca cada punto.',
+      OncePer.week || null => cleaning ? 'Marca cada actividad.' : 'Marca cada punto.',
     };
     final answered = s.fields.where((f) => c.record.points[f.id] != null).length;
     return Panel(
       title: s.name,
-      subtitle: '$help Un${cleaning ? 'a' : ''} ${answers.bad} queda con alerta.',
+      subtitle: '$help Un${cleaning ? 'a' : ''} ${answers.bad} queda con alerta.'
+          '${s.oncePer == OncePer.week ? ' Se llena una vez por semana.' : ''}',
       trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
         if (s.quickFill && answered < s.fields.length)
-          HelperButton('Todo ${answers.good.toLowerCase()}', icon: Icons.check_rounded, onTap: c.answerRemaining),
+          HelperButton('Todo ${answers.good.toLowerCase()}', icon: AppIcons.check.withStroke(2.4), onTap: c.answerRemaining),
         StatusBadge('$answered de ${s.fields.length}', BadgeTone.neutral),
       ]),
       children: [
@@ -48,8 +50,8 @@ class PointsSection extends StatelessWidget {
                   width: 372,
                   child: Row(spacing: 8, children: [
                     _answer(f, PointAnswer.conforming, AppColors.ok, 100),
-                    _answer(f, PointAnswer.nonconforming, AppColors.error, 115),
-                    _answer(f, PointAnswer.notApplicable, AppColors.closed, 70),
+                    _answer(f, PointAnswer.nonconforming, AppColors.error, answers.canSkip ? 115 : 100),
+                    if (answers.canSkip) _answer(f, PointAnswer.notApplicable, AppColors.closed, 70),
                   ]),
                 ),
               ]),

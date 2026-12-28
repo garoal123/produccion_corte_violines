@@ -6,6 +6,7 @@ import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/modules/capture/sections/field_card.dart';
 import 'package:production_capture/modules/capture/sections/sap_search.dart';
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 
 /// Campos de número, fracción, hora, texto y selección.
@@ -25,14 +26,14 @@ class FieldsSection extends StatelessWidget {
           ? Wrap(spacing: 12, runSpacing: 12, children: [
               if (c.canScan)
                 HelperButton('Escanear etiqueta',
-                    icon: Icons.document_scanner_outlined, filled: true, onTap: () => c.setScan(ScanStep.camera)),
+                    icon: AppIcons.scan, filled: true, onTap: () => c.setScan(ScanStep.camera)),
               if (c.canUsePrevious)
-                HelperButton('Usar valores anteriores', icon: Icons.replay_rounded, onTap: c.usePreviousValues),
+                HelperButton('Usar valores anteriores', icon: AppIcons.history, onTap: c.usePreviousValues),
             ])
           : null,
       children: [
         if (c.searchingSap)
-          SapSearch(c)
+          Padding(padding: const EdgeInsets.only(bottom: 12), child: SapSearch(c))
         else if (c.record.recalledOn.isNotEmpty && fields.any((f) => f.type == FieldType.sap))
           _recalled(),
         if (fields.any((f) => f.type != FieldType.select))
@@ -54,10 +55,11 @@ class FieldsSection extends StatelessWidget {
   }
 
   Widget _recalled() => Container(
+        margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(color: AppColors.okSoft, borderRadius: BorderRadius.circular(10)),
         child: Row(spacing: 8, children: [
-          const Icon(Icons.check_rounded, size: 18, color: AppColors.ok),
+          AppIcon(AppIcons.check.withStroke(2.4), size: 18, color: AppColors.ok),
           Expanded(
             child: Text(
                 'Se llenó con lo último capturado para este código (${c.record.recalledOn}). Puedes editarlo.',
@@ -97,6 +99,7 @@ class FieldsSection extends StatelessWidget {
       return code == null || code.description.isEmpty ? 'Código nuevo, sin descripción' : code.summary;
     }
     if (fromLabel) return 'Leído de la etiqueta';
+    if (c.record.linkedFields[f.id] case final from? when value.isNotEmpty) return 'Viene de $from · editable';
     if (f.automatic) return 'Se toma de ${c.format.fieldLabel(f.sameAs!)}';
     return '${f.type.label}${f.type.isNumeric && (f.min != null || f.max != null) ? ' · ${f.rangeText}' : ''}';
   }

@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/modules/capture/capture_keyboard.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 
 import 'helpers.dart';
 
@@ -69,7 +70,7 @@ void main() {
     }
     expect(find.text('Nómina no válida para esta tableta'), findsOneWidget);
     for (var i = 0; i < 5; i++) {
-      await tap(tester, find.byIcon(Icons.backspace_outlined));
+      await tap(tester, icon(AppIcons.backspace));
     }
     for (final d in '20517'.split('')) {
       await tapKey(tester, 'payroll-$d');
@@ -210,6 +211,39 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('costura: la inocuidad del kit que entregó Corte se contesta y se guarda', (tester) async {
+    final shift = await pumpApp(tester);
+    final f = formatOf(shift, 'kit_safety');
+    await tapText(tester, 'Costura');
+    await openFormat(tester, 'kit_safety');
+    final c = Get.find<CaptureController>();
+    expect(c.record.value('order'), 'OP-48190');
+    expect(c.record.value('kit_number'), '4');
+    await tapKey(tester, 'field-arrival_time');
+    await type(tester, '1120');
+    await tapText(tester, 'Ocultar');
+    await tapKey(tester, 'tab-safety');
+    for (final id in ['i1', 'i2', 'i3', 'i4']) {
+      await tapKey(tester, 'point-$id-conforming');
+    }
+    await tapKey(tester, 'save');
+    expect(shift.recordsOf(f), hasLength(4));
+    expect(c.isNew, isTrue);
+    expect(c.record.value('kit_number'), '5');
+    await closeApp(tester);
+  });
+
+  testWidgets('costura: no hace falta limpiar todos los carros para terminar', (tester) async {
+    final shift = await pumpApp(tester);
+    await tapText(tester, 'Costura');
+    await openFormat(tester, 'cart_cleaning');
+    expect(Get.find<CaptureController>().record.slot, '4');
+    await tapText(tester, 'Terminar turno');
+    await tapText(tester, 'Terminar y enviar a la plataforma');
+    expect(shift.isFinished(formatOf(shift, 'cart_cleaning')), isTrue);
+    await closeApp(tester);
+  });
+
   // Un desborde de texto o de controles hace fallar la prueba.
   for (final size in const [Size(1280, 800), Size(1024, 768)]) {
     for (final right in [false, true]) {
@@ -224,7 +258,7 @@ void main() {
             for (final s in Get.find<CaptureController>().sections) {
               await tapKey(tester, 'tab-${s.id}');
             }
-            await tap(tester, find.byIcon(Icons.home_outlined));
+            await tap(tester, icon(AppIcons.home));
           }
         }
         await closeApp(tester);

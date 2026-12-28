@@ -188,10 +188,46 @@ void main() {
     });
   });
 
+  group('Costura', () {
+    test('el cumplimiento cuenta los puntos que cumplen', () {
+      shift.workCenterId.value = 'sewing';
+      final r = RecordChecker.compliance(shift.recordsOf(formatOf(shift, 'kit_safety')));
+      expect((r.good, r.total), (11, 12));
+    });
+
+    test('cada kit de Corte se verifica una sola vez', () {
+      final s = demoShift();
+      final f = formatOf(s, 'kit_safety');
+      s.workCenterId.value = 'sewing';
+      final r = CaptureRecord();
+      expect(s.fillLinked(f, r), isTrue);
+      expect(r.values, containsPair('kit_number', '4'));
+      s.recordsOf(f).add(r);
+      expect(s.fillLinked(f, CaptureRecord()), isFalse);
+    });
+
+    test('son 26 carros y la rutina va de Inicio a Final', () {
+      expect(shift.checkerFor(formatOf(shift, 'cart_cleaning')).schedule!.slots, hasLength(26));
+      final s = shift.checkerFor(formatOf(shift, 'kit_cleaning')).schedule!;
+      expect(s.nextSlot([]), 'Inicio');
+      expect(s.nextSlot([CaptureRecord(slot: 'Inicio')]), 'Final');
+    });
+
+    test('la sección semanal no se pide otra vez', () {
+      final f = formatOf(shift, 'kit_cleaning');
+      shift.workCenterId.value = 'sewing';
+      final s = shift.checkerFor(f).schedule!;
+      final weekly = f.sections.firstWhere((x) => x.name == 'Semanal');
+      expect(s.done(weekly, CaptureRecord(slot: 'Final'), shift.recordsOf(f)), isNotNull);
+      expect(s.done(weekly, CaptureRecord(slot: 'Inicio'), []), isNull);
+    });
+  });
+
   test('cada formato trae su código por centro', () {
     expect({for (final f in shift.configuration.formats) ...f.codes.values}, {
       'FCD-00198', 'FCD-00377', 'FCD-00247', 'FCD-00236', 'FCD-00214', 'FCD-00477', 'FCD-00220', 'FCD-00221', //
+      'FCD-00329', 'FCD-00299', 'FCD-00297', 'FCD-00209', //
     });
-    expect(shift.configuration.formats.map((f) => f.kind).where((k) => k == FormatKind.inspection), hasLength(4));
+    expect(shift.configuration.formats.map((f) => f.kind).where((k) => k == FormatKind.inspection), hasLength(8));
   });
 }

@@ -25,6 +25,12 @@
       "name": "Jorge Lara",
       "role": "Supervisor de producción",
       "group": "A"
+    },
+    {
+      "payroll": "20815",
+      "name": "Marta Ríos",
+      "role": "Líder de Costura",
+      "group": "C"
     }
   ],
   "records": {
@@ -724,6 +730,183 @@
           },
           "points": {
             "b1": "conforming"
+          },
+          "header": {},
+          "notes": ""
+        }
+      ]
+    },
+    "sewing": {
+      "kit_cleaning": [
+        {
+          "time": "06:15",
+          "slot": "Inicio",
+          "values": {},
+          "keys": {},
+          "specification": {},
+          "actual": {},
+          "points": {
+            "k1": "conforming",
+            "k2": "conforming",
+            "k3": "conforming",
+            "k4": "conforming",
+            "k16": "conforming",
+            "k17": "conforming",
+            "k6": "conforming",
+            "k7": "conforming",
+            "k8": "conforming",
+            "k9": "conforming",
+            "k10": "conforming",
+            "k11": "conforming",
+            "k12": "conforming",
+            "k5": "conforming",
+            "k13": "conforming",
+            "k14": "conforming",
+            "k15": "conforming"
+          },
+          "header": {},
+          "notes": ""
+        }
+      ],
+      "cart_cleaning": [
+        {
+          "time": "06:31",
+          "slot": "1",
+          "values": {},
+          "keys": {},
+          "specification": {},
+          "actual": {},
+          "points": {
+            "c1": "conforming",
+            "c2": "conforming",
+            "c3": "conforming",
+            "c4": "conforming"
+          },
+          "header": {},
+          "notes": ""
+        },
+        {
+          "time": "06:44",
+          "slot": "2",
+          "values": {},
+          "keys": {},
+          "specification": {},
+          "actual": {},
+          "points": {
+            "c1": "conforming",
+            "c2": "conforming",
+            "c3": "conforming",
+            "c4": "conforming"
+          },
+          "header": {},
+          "notes": ""
+        },
+        {
+          "time": "07:10",
+          "slot": "3",
+          "values": {},
+          "keys": {},
+          "specification": {},
+          "actual": {},
+          "points": {
+            "c1": "conforming",
+            "c2": "conforming",
+            "c3": "conforming",
+            "c4": "nonconforming"
+          },
+          "header": {},
+          "notes": "Falta material de limpieza"
+        },
+        {
+          "time": "08:22",
+          "slot": "5",
+          "values": {},
+          "keys": {},
+          "specification": {},
+          "actual": {},
+          "points": {
+            "c1": "conforming",
+            "c2": "conforming",
+            "c3": "conforming",
+            "c4": "conforming"
+          },
+          "header": {},
+          "notes": ""
+        },
+        {
+          "time": "09:47",
+          "slot": "8",
+          "values": {},
+          "keys": {},
+          "specification": {},
+          "actual": {},
+          "points": {
+            "c1": "conforming",
+            "c2": "conforming",
+            "c3": "conforming",
+            "c4": "conforming"
+          },
+          "header": {},
+          "notes": ""
+        }
+      ],
+      "kit_safety": [
+        {
+          "time": "07:20",
+          "slot": "k1",
+          "values": {
+            "order": "OP-48190",
+            "kit_number": "1",
+            "arrival_time": "07:12"
+          },
+          "keys": {},
+          "specification": {},
+          "actual": {},
+          "points": {
+            "i1": "conforming",
+            "i2": "conforming",
+            "i3": "conforming",
+            "i4": "conforming"
+          },
+          "header": {},
+          "notes": ""
+        },
+        {
+          "time": "08:41",
+          "slot": "k2",
+          "values": {
+            "order": "OP-48190",
+            "kit_number": "2",
+            "arrival_time": "08:35"
+          },
+          "keys": {},
+          "specification": {},
+          "actual": {},
+          "points": {
+            "i1": "nonconforming",
+            "i2": "conforming",
+            "i3": "conforming",
+            "i4": "conforming"
+          },
+          "header": {},
+          "notes": "Se limpió el carro de nuevo"
+        },
+        {
+          "time": "10:02",
+          "slot": "k3",
+          "values": {
+            "order": "OP-48190",
+            "kit_number": "3",
+            "arrival_time": "09:55"
+          },
+          "keys": {},
+          "specification": {},
+          "actual": {},
+          "points": {
+            "i1": "conforming",
+            "i2": "conforming",
+            "i3": "conforming",
+            "i4": "conforming"
           },
           "header": {},
           "notes": ""

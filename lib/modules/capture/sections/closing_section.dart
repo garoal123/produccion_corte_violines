@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:production_capture/logic/record_checker.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 
 /// Cierre del registro: reglas, alertas y observaciones.
@@ -39,7 +40,7 @@ class ClosingSection extends StatelessWidget {
                 color: AppColors.muted,
                 dashed: true,
                 border: const BorderSide(color: AppColors.navySoft),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
                 child: Text('+ $q', style: appText(13, 18, weight: w600, color: AppColors.navy)),
               ),
           ]),
@@ -52,12 +53,12 @@ class ClosingSection extends StatelessWidget {
             border: BorderSide(
                 color: focused ? AppColors.violet : (failed ? AppColors.error : AppColors.borderStrong), width: 2),
             shadow: focused ? AppShadows.focus : null,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 20, children: [
               Text(notes.isEmpty ? 'Describe qué pasó y qué se hizo' : notes,
                   style: appText(16, 24, color: notes.isEmpty ? AppColors.inkMuted : AppColors.navy)),
               Row(spacing: 6, children: [
-                const Icon(Icons.keyboard_outlined, size: 18, color: AppColors.ink),
+                const AppIcon(AppIcons.keyboard, size: 16, color: AppColors.ink),
                 Text('Toca para escribir con el teclado', style: appText(12, 24, weight: w700)),
               ]),
             ]),
@@ -73,7 +74,7 @@ class ClosingSection extends StatelessWidget {
         child: Row(spacing: 16, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
-              Text(name, style: appText(15, 20, weight: w700, color: AppColors.navy)),
+              Text(name, style: appText(15, 24, weight: w700, color: AppColors.navy)),
               Text(detail, style: appText(13, 18)),
             ]),
           ),

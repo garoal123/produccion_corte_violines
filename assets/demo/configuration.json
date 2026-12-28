@@ -18,6 +18,16 @@
         "Violinera 2",
         "Linner 1"
       ]
+    },
+    {
+      "id": "sewing",
+      "name": "Costura",
+      "equipment": [
+        "Módulo 1 y 2",
+        "Módulo 3 y 4",
+        "Línea 1",
+        "Línea 2"
+      ]
     }
   ],
   "shifts": [
@@ -317,7 +327,8 @@
           "requires_comment": false,
           "work_centers": [
             "cutting",
-            "violins"
+            "violins",
+            "sewing"
           ]
         },
         {
@@ -327,7 +338,8 @@
           "requires_comment": false,
           "work_centers": [
             "cutting",
-            "violins"
+            "violins",
+            "sewing"
           ]
         },
         {
@@ -337,7 +349,8 @@
           "requires_comment": false,
           "work_centers": [
             "cutting",
-            "violins"
+            "violins",
+            "sewing"
           ]
         },
         {
@@ -347,7 +360,8 @@
           "requires_comment": false,
           "work_centers": [
             "cutting",
-            "violins"
+            "violins",
+            "sewing"
           ]
         }
       ]
@@ -780,6 +794,19 @@
         "plural": "Kits",
         "feminine": false,
         "name_field": "kit_folio"
+      },
+      "link": {
+        "format": "kit_safety",
+        "pairs": [
+          {
+            "value": "header:order",
+            "other": "order"
+          },
+          {
+            "value": "kit_number",
+            "other": "kit_number"
+          }
+        ]
       },
       "header": [
         {
@@ -1803,6 +1830,522 @@
               "label": "Linner libre de bloqueo",
               "required": true,
               "visible": true
+            }
+          ]
+        },
+        {
+          "id": "closing",
+          "name": "Cierre",
+          "type": "closing"
+        }
+      ]
+    },
+    {
+      "id": "kit_safety",
+      "name": "Check list de verificación de inocuidad (kits)",
+      "short_name": "Inocuidad de kits",
+      "codes": {
+        "sewing": "FCD-00329"
+      },
+      "active": true,
+      "kind": "inspection",
+      "equipment": [],
+      "record": {
+        "singular": "Kit",
+        "plural": "Kits",
+        "feminine": false
+      },
+      "order_field": "order",
+      "frequency": "por kit",
+      "inspection": {
+        "unit_field": "kit_number"
+      },
+      "answers": "compliance",
+      "link": {
+        "format": "sewing_kits",
+        "pairs": [
+          {
+            "value": "order",
+            "other": "header:order"
+          },
+          {
+            "value": "kit_number",
+            "other": "kit_number"
+          }
+        ]
+      },
+      "header": [
+        {
+          "id": "equipment",
+          "label": "Módulo o línea",
+          "source": "equipment"
+        },
+        {
+          "id": "group",
+          "label": "Grupo",
+          "source": "group"
+        },
+        {
+          "id": "compliance",
+          "label": "Cumple la orden",
+          "source": "compliance"
+        },
+        {
+          "id": "shift",
+          "label": "Fecha y turno",
+          "source": "shift"
+        }
+      ],
+      "rules": [
+        {
+          "type": "inspection"
+        }
+      ],
+      "sections": [
+        {
+          "id": "kit",
+          "name": "Kit",
+          "type": "fields",
+          "fields": [
+            {
+              "id": "order",
+              "label": "No. de orden",
+              "type": "text",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "kit_number",
+              "label": "No. de kit",
+              "type": "integer",
+              "required": true,
+              "visible": true,
+              "min": 1,
+              "max": 999
+            },
+            {
+              "id": "arrival_time",
+              "label": "Hora de ingreso a Costura",
+              "type": "time",
+              "required": true,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "safety",
+          "name": "Inocuidad",
+          "type": "points",
+          "fields": [
+            {
+              "id": "i1",
+              "label": "Carro kit limpio",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "i2",
+              "label": "Material libre de contaminación física",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "i3",
+              "label": "Material libre de contaminación química",
+              "required": true,
+              "visible": true
+            },
+            {
+              "id": "i4",
+              "label": "Material libre de contaminación biológica",
+              "required": true,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "closing",
+          "name": "Cierre",
+          "type": "closing"
+        }
+      ]
+    },
+    {
+      "id": "cart_cleaning",
+      "name": "Programa maestro de limpieza y saneamiento de carros kits",
+      "short_name": "Limpieza de carros kit",
+      "codes": {
+        "sewing": "FCD-00299"
+      },
+      "active": true,
+      "kind": "inspection",
+      "equipment": [],
+      "record": {
+        "singular": "Limpieza",
+        "plural": "Limpiezas",
+        "feminine": true
+      },
+      "frequency": "antes de usarlo",
+      "inspection": {
+        "unit_count": 26,
+        "compact_slots": true,
+        "unit_prefix": "Carro ",
+        "units_optional": true
+      },
+      "answers": "cleaning",
+      "header": [
+        {
+          "id": "area",
+          "label": "Área",
+          "source": "fixed",
+          "value": "Costura FIBC"
+        },
+        {
+          "id": "group",
+          "label": "Grupo",
+          "source": "group"
+        },
+        {
+          "id": "progress",
+          "label": "Carros limpios",
+          "source": "progress"
+        },
+        {
+          "id": "shift",
+          "label": "Fecha y turno",
+          "source": "shift"
+        }
+      ],
+      "rules": [
+        {
+          "type": "inspection"
+        }
+      ],
+      "sections": [
+        {
+          "id": "cart",
+          "name": "Carro",
+          "type": "points",
+          "fields": [
+            {
+              "id": "c1",
+              "label": "Limpiar con trapo seco superficies y paredes del carro",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de materiales · WI-00186"
+            },
+            {
+              "id": "c2",
+              "label": "Desinfectar con sales cuaternarias superficies y paredes",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de materiales · WI-00186"
+            },
+            {
+              "id": "c3",
+              "label": "Retirar con tijeras la pelusa atrapada en las llantas",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de materiales · WI-00186"
+            },
+            {
+              "id": "c4",
+              "label": "Limpiar las llantas con cepillo azul",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de materiales · WI-00186"
+            }
+          ]
+        },
+        {
+          "id": "closing",
+          "name": "Cierre",
+          "type": "closing"
+        }
+      ]
+    },
+    {
+      "id": "kit_cleaning",
+      "name": "Programa maestro de limpieza y saneamiento de kits",
+      "short_name": "Limpieza de kits",
+      "codes": {
+        "sewing": "FCD-00297"
+      },
+      "active": true,
+      "kind": "inspection",
+      "equipment": [],
+      "record": {
+        "singular": "Rutina",
+        "plural": "Rutinas",
+        "feminine": true
+      },
+      "frequency": "inicio y final",
+      "inspection": {
+        "units": [
+          "Inicio",
+          "Final"
+        ],
+        "units_in_order": true,
+        "unit_prefix": "Rutina · "
+      },
+      "answers": "cleaning",
+      "header": [
+        {
+          "id": "area",
+          "label": "Área",
+          "source": "fixed",
+          "value": "Costura FIBC"
+        },
+        {
+          "id": "group",
+          "label": "Grupo",
+          "source": "group"
+        },
+        {
+          "id": "progress",
+          "label": "Avance",
+          "source": "progress"
+        },
+        {
+          "id": "shift",
+          "label": "Fecha y turno",
+          "source": "shift"
+        }
+      ],
+      "rules": [
+        {
+          "type": "inspection"
+        }
+      ],
+      "sections": [
+        {
+          "id": "table",
+          "name": "Mesa",
+          "type": "points",
+          "fields": [
+            {
+              "id": "k1",
+              "label": "Retirar todo el material sobre la mesa",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00169"
+            },
+            {
+              "id": "k2",
+              "label": "Retirar el polvo y objetos pegados de la mesa con trapo seco",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00169"
+            },
+            {
+              "id": "k3",
+              "label": "Limpiar con trapo seco la tina de accesorios",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00169"
+            },
+            {
+              "id": "k4",
+              "label": "Desinfectar con sales cuaternarias (esperar 10 min)",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00169"
+            },
+            {
+              "id": "k16",
+              "label": "Colocar el equipo de limpieza en su lugar",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00169"
+            },
+            {
+              "id": "k17",
+              "label": "Sanitizarse las manos al terminar",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00169"
+            }
+          ]
+        },
+        {
+          "id": "carts_aisle",
+          "name": "Carros y pasillo",
+          "type": "points",
+          "fields": [
+            {
+              "id": "k6",
+              "label": "Retirar del pasillo los carros kit",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00186"
+            },
+            {
+              "id": "k7",
+              "label": "Limpiar el pasillo y la línea sanitaria con el mop",
+              "required": true,
+              "visible": true,
+              "detail": "Personal de limpieza · WI-00186"
+            },
+            {
+              "id": "k8",
+              "label": "Colocar los carros kit de nuevo en su lugar",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00186"
+            },
+            {
+              "id": "k9",
+              "label": "Vaciar los carros con material de órdenes cerradas en el área de scrap",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00186"
+            },
+            {
+              "id": "k10",
+              "label": "Limpiar superficie interna y paredes del carro con trapo seco",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00186"
+            },
+            {
+              "id": "k11",
+              "label": "Desinfectar los carros con sales cuaternarias (esperar 10 min)",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00186"
+            },
+            {
+              "id": "k12",
+              "label": "Barrer con mop el área y levantar la basura generada",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de corte · WI-00186"
+            }
+          ]
+        },
+        {
+          "id": "weekly",
+          "name": "Semanal",
+          "type": "points",
+          "once_per": "week",
+          "fields": [
+            {
+              "id": "k5",
+              "label": "Limpiar con trapo seco el asiento y la estructura de la silla",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00169"
+            },
+            {
+              "id": "k13",
+              "label": "Limpiar y organizar la mesa de trabajo con sales cuaternarias",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00169"
+            },
+            {
+              "id": "k14",
+              "label": "Barrer el estacionamiento del área de Costura",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00169"
+            },
+            {
+              "id": "k15",
+              "label": "Limpiar la tina y base de recepción de Violines",
+              "required": true,
+              "visible": true,
+              "detail": "Movedor de costura · WI-00169"
+            }
+          ]
+        },
+        {
+          "id": "closing",
+          "name": "Cierre",
+          "type": "closing"
+        }
+      ]
+    },
+    {
+      "id": "sewing_cleaning",
+      "name": "Programa maestro de limpieza Costura",
+      "short_name": "Limpieza Costura",
+      "codes": {
+        "sewing": "FCD-00209"
+      },
+      "active": true,
+      "kind": "inspection",
+      "equipment": [],
+      "record": {
+        "singular": "Limpieza",
+        "plural": "Limpiezas",
+        "feminine": true
+      },
+      "frequency": "por máquina y turno",
+      "inspection": {
+        "units": [
+          "Máquina 1",
+          "Máquina 2",
+          "Máquina 3",
+          "Máquina 4",
+          "Máquina 5",
+          "Máquina 6"
+        ]
+      },
+      "answers": "cleaning",
+      "header": [
+        {
+          "id": "equipment",
+          "label": "Módulo o línea",
+          "source": "equipment"
+        },
+        {
+          "id": "group",
+          "label": "Grupo",
+          "source": "group"
+        },
+        {
+          "id": "progress",
+          "label": "Avance",
+          "source": "progress"
+        },
+        {
+          "id": "shift",
+          "label": "Fecha y turno",
+          "source": "shift"
+        }
+      ],
+      "rules": [
+        {
+          "type": "inspection"
+        }
+      ],
+      "sections": [
+        {
+          "id": "activities",
+          "name": "Actividades",
+          "type": "points",
+          "fields": [
+            {
+              "id": "s1",
+              "label": "Ejemplo 1: limpieza exterior de la máquina",
+              "required": true,
+              "visible": true,
+              "detail": "El formato llega sin actividades · por definir"
+            },
+            {
+              "id": "s2",
+              "label": "Ejemplo 2: retirar hilo y pelusa",
+              "required": true,
+              "visible": true,
+              "detail": "El formato llega sin actividades · por definir"
+            },
+            {
+              "id": "s3",
+              "label": "Ejemplo 3: limpiar mesa y área de trabajo",
+              "required": true,
+              "visible": true,
+              "detail": "El formato llega sin actividades · por definir"
             }
           ]
         },

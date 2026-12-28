@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/services/shift_service.dart';
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 import 'package:production_capture/widgets/key_button.dart';
 import 'package:production_capture/widgets/toast.dart';
@@ -143,7 +144,7 @@ class _UserDialogState extends State<UserDialog> {
     final keys = [
       for (var i = 1; i <= 9; i++) digit('$i'),
       KeyButton('⌫', _typed.isEmpty ? null : () => setState(() => _typed = _typed.substring(0, _typed.length - 1)),
-          tone: KeyTone.function, icon: Icons.backspace_outlined, semantics: 'Borrar'),
+          tone: KeyTone.function, icon: AppIcons.backspace, semantics: 'Borrar'),
       digit('0'),
       KeyButton('Entrar', _match == null ? null : _enter,
           key: const ValueKey('payroll-enter'), tone: KeyTone.confirm, fontSize: 18),

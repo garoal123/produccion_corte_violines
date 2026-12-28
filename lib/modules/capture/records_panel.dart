@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 
 /// Lista de registros del turno, «Nuevo» y «Terminar turno».
@@ -22,18 +23,18 @@ class RecordsPanel extends StatelessWidget {
               child: Text('${noun.plural} del turno',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: appText(18, 24, weight: w700, color: AppColors.navy)),
+                  style: appText(18, 26, weight: w700, color: AppColors.navy)),
             ),
             Text(noun.savedCount(saved.length), style: appText(14, 20, weight: w700, color: AppColors.navy)),
           ]),
           if (c.canStartNew)
             AppButton('${noun.pick('Nuevo', 'Nueva')} ${noun.singular.toLowerCase()}',
-              tone: ButtonTone.outline, icon: Icons.add_rounded, expand: true, onTap: c.startNew),
+              tone: ButtonTone.outline, icon: AppIcons.add, expand: true, onTap: c.startNew),
         ]),
       ),
       Expanded(
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
           children: [
             for (final (i, r) in saved.indexed)
               _Row(
@@ -63,7 +64,7 @@ class RecordsPanel extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
         decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.border))),
         child: AppButton('Terminar turno',
-            tone: ButtonTone.outline, icon: Icons.check_rounded, expand: true, onTap: c.finish),
+            tone: ButtonTone.outline, icon: AppIcons.done, expand: true, onTap: c.finish),
       ),
     ]);
   }
@@ -98,10 +99,10 @@ class _Row extends StatelessWidget {
           dashed: dashed && !current,
           border: BorderSide(color: current ? AppColors.violet : AppColors.borderStrong, width: 2),
           shadow: current ? AppShadows.focus : null,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           child: Row(spacing: 12, children: [
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
                 Text(name, style: appText(16, 22, weight: w700, color: AppColors.navy)),
                 Text(detail, style: appText(13, 18)),
               ]),

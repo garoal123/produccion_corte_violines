@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:production_capture/modules/user/user_dialog.dart';
 import 'package:production_capture/services/shift_service.dart';
 import 'package:production_capture/theme/app_theme.dart';
+import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 
 /// Barra azul: título, lado del teclado, conexión y persona que captura.
@@ -33,7 +34,7 @@ class TopBar extends StatelessWidget implements PreferredSizeWidget {
                   label: 'Volver al inicio',
                   color: AppColors.onNavySoft,
                   child: const SizedBox.square(
-                      dimension: kTouch, child: Icon(Icons.home_outlined, size: 24, color: Colors.white)),
+                      dimension: kTouch, child: Center(child: AppIcon(AppIcons.home, size: 22, color: Colors.white))),
                 ),
               Expanded(
                 child: Column(
@@ -116,7 +117,7 @@ class _KeyboardSide extends StatelessWidget {
             color: on ? AppColors.card : Colors.transparent,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-              Icon(Icons.keyboard_outlined, size: 18, color: fg),
+              AppIcon(AppIcons.keyboard, size: 16, color: fg),
               Text(label, style: appText(13, 18, weight: w700, color: fg)),
             ]),
           );
