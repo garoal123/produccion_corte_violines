@@ -1,0 +1,39 @@
+{
+  "users": [
+    {
+      "id": "user-1",
+      "payroll_hash": "pbkdf2_sha256$120000$64656d6f2d61746c61636f6d756c636f$d401a58273511039d25f30a653d6016e8c873dd38293ea72e1c0be0651bce005",
+      "name": "Ana Torres",
+      "role": "Operador de corte",
+      "group": "A"
+    },
+    {
+      "id": "user-2",
+      "payroll_hash": "pbkdf2_sha256$120000$64656d6f2d61746c61636f6d756c636f$8b2bbd30946e41f5dd38b420324af928f8bf3c39a8b08e1df64788d73b88f6a7",
+      "name": "Raúl Méndez",
+      "role": "Operador de corte",
+      "group": "A"
+    },
+    {
+      "id": "user-3",
+      "payroll_hash": "pbkdf2_sha256$120000$64656d6f2d61746c61636f6d756c636f$0b894c216461bfbe003509a545fad5b31e335be08155360f00182bd628e84902",
+      "name": "Sofía Ramos",
+      "role": "Operador de violines",
+      "group": "B"
+    },
+    {
+      "id": "user-4",
+      "payroll_hash": "pbkdf2_sha256$120000$64656d6f2d61746c61636f6d756c636f$86c076239d60f40662e51b48457036a64d5cb8ac93b691f1815fc3b88da44b33",
+      "name": "Jorge Lara",
+      "role": "Supervisor de producción",
+      "group": "A"
+    },
+    {
+      "id": "user-5",
+      "payroll_hash": "pbkdf2_sha256$120000$64656d6f2d61746c61636f6d756c636f$1ce7e0a490df539d3a7d8a3ce435ce007d7e30bbd06cd0475bfb8df9584397c8",
+      "name": "Marta Ríos",
+      "role": "Líder de Costura",
+      "group": "C"
+    }
+  ]
+}

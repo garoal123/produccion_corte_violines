@@ -10,8 +10,8 @@ import 'helpers.dart';
 
 FormatSection sectionOf(CaptureFormat f, String id) => f.sections.firstWhere((s) => s.id == id);
 
-void main() {
-  final shift = demoShift();
+Future<void> main() async {
+  final shift = await demoShift();
 
   test('lee enteros, decimales, fracciones y horas', () {
     expect(parseValue('42 1/2'), 42.5);
@@ -100,13 +100,13 @@ void main() {
       final saved = shift.recordsOf(f), s = shift.checkerFor(f).schedule!;
       final r = CaptureRecord(slot: s.nextSlot(saved))..values['order'] = 'P-10482';
       expect(r.slot, '720');
-      s.inherit(r, saved);
+      s.inherit(r, saved, shift.orders);
       expect(r.values['customer'], 'Cliente de ejemplo');
       expect(r.specification['canvas'], '42');
       expect(s.reason(r, saved), 'Revisión periódica');
       expect(s.done(sectionOf(f, 'startup'), r, saved), isNotNull);
       r.values['order'] = 'P-2';
-      s.inherit(r, saved);
+      s.inherit(r, saved, shift.orders);
       expect(r.values, {'order': 'P-2'});
       expect(s.reason(r, saved), 'Cambio de pedido');
       expect(s.done(sectionOf(f, 'startup'), r, saved), isNull);
@@ -157,15 +157,15 @@ void main() {
   group('Código SAP', () {
     final f = formatOf(shift, 'violins_inspection');
 
-    test('busca por número o descripción', () {
-      final sap = demoShift().sap;
+    test('busca por número o descripción', () async {
+      final sap = (await demoShift()).sap;
       expect(sap.search('14832').single.code, '1000014832');
       expect(sap.search('refino').single.code, '1000014749');
       expect(sap.search(''), hasLength(6));
     });
 
-    test('al elegirlo llena la descripción y lo recordado; al cambiarlo, limpia', () {
-      final sap = demoShift().sap;
+    test('al elegirlo llena la descripción y lo recordado; al cambiarlo, limpia', () async {
+      final sap = (await demoShift()).sap;
       final r = CaptureRecord();
       sap.choose(f, r, '1000014832');
       expect(r.values['material'], 'NT09504AC SS 1.85MTS SIN LINER');
@@ -176,8 +176,8 @@ void main() {
       expect(r.specification, isEmpty);
     });
 
-    test('recuerda las medidas que se capturaron con un código', () {
-      final sap = demoShift().sap;
+    test('recuerda las medidas que se capturaron con un código', () async {
+      final sap = (await demoShift()).sap;
       final r = CaptureRecord();
       sap.choose(f, r, '1000014749');
       r.specification['width'] = '7';
@@ -195,8 +195,8 @@ void main() {
       expect((r.good, r.total), (11, 12));
     });
 
-    test('cada kit de Corte se verifica una sola vez', () {
-      final s = demoShift();
+    test('cada kit de Corte se verifica una sola vez', () async {
+      final s = await demoShift();
       final f = formatOf(s, 'kit_safety');
       s.workCenterId.value = 'sewing';
       final r = CaptureRecord();

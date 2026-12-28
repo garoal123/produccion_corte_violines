@@ -1,15 +1,22 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:get/get.dart';
 
+import 'package:production_capture/data/local_store.dart' show QueuedOperation;
+import 'package:production_capture/logic/auto_values.dart';
+import 'package:production_capture/logic/dates.dart';
 import 'package:production_capture/logic/inspection_schedule.dart';
 import 'package:production_capture/logic/numbers.dart';
 import 'package:production_capture/logic/record_checker.dart';
 import 'package:production_capture/logic/sap_memory.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
+import 'package:production_capture/models/shift_run.dart';
 import 'package:production_capture/modules/finish/finish_dialog.dart';
 import 'package:production_capture/services/shift_service.dart';
+import 'package:production_capture/services/sync_service.dart';
+import 'package:production_capture/services/tablet_service.dart';
 import 'package:production_capture/widgets/toast.dart';
 
 enum SlotState {
@@ -41,10 +48,13 @@ enum ScanStep { closed, camera, read }
 class CaptureController extends GetxController {
   final _shift = Get.find<ShiftService>();
 
-  late final CaptureFormat format = _shift.openFormat!;
+  final CaptureFormat format = Get.find<ShiftService>().openFormat!;
   late final RecordChecker checker = _shift.checkerFor(format);
   InspectionSchedule? get schedule => checker.schedule;
-  Configuration get configuration => _shift.configuration;
+  late final AutoValues auto = _shift.autoValuesFor(format);
+
+  /// La configuración con la que empezó el turno.
+  late final Configuration configuration = _shift.configurationOf(format);
   SapMemory get sap => _shift.sap;
 
   List<CaptureRecord> get saved => _shift.recordsOf(format);
@@ -68,7 +78,7 @@ class CaptureController extends GetxController {
   int get index => isNew ? saved.length : saved.indexOf(_original!);
   String get code => _shift.codeOf(format);
   /// Secciones que tocan al registro en pantalla.
-  List<FormatSection> get sections => format.sectionsFor(record.slot);
+  List<FormatSection> get sections => format.sectionsOf(record);
   FormatSection get section => sections.firstWhere((s) => s.id == sectionId, orElse: () => sections.first);
   bool get keyboardOpen => target != null;
 
@@ -77,20 +87,32 @@ class CaptureController extends GetxController {
     super.onInit();
     _equipment = equipmentOptions.first;
     _group = _shift.user.value!.group;
-    _openNew(focus: true);
-  }
-
-  @override
-  void onClose() {
-    _stash();
-    super.onClose();
+    final correction = _shift.correctionOf(format);
+    final i = correction == null ? -1 : saved.indexWhere((r) => r.id == correction.record.id);
+    if (i >= 0) {
+      _openSaved(i);
+      _resume(correction!);
+    } else {
+      _openNew(focus: true);
+    }
   }
 
   // ---- registros ----
 
-  /// Conserva el registro nuevo a medias al ver otro o salir al inicio.
+  /// Deja en la tableta lo que está en pantalla. Se llama con cada cambio, para
+  /// retomarlo si la app se cierra.
   void _stash() {
-    if (isNew && !_shift.isFinished(format)) _shift.keepDraft(format, _hasData(record) ? record : null);
+    if (isNew) {
+      _shift.keepDraft(format, _hasData(record) ? CaptureDraft(record, sectionId) : null);
+    } else {
+      _shift.keepCorrection(format, record.dirty ? CaptureDraft(record, sectionId) : null);
+    }
+  }
+
+  /// Pone en pantalla un registro a medias, en la sección donde iba.
+  void _resume(CaptureDraft draft) {
+    record = draft.record;
+    if (sections.any((s) => s.id == draft.sectionId)) sectionId = draft.sectionId;
   }
 
   bool _hasData(CaptureRecord r) => r.dirty && (format.isInspection || r.hasContent);
@@ -99,6 +121,10 @@ class CaptureController extends GetxController {
     final r = CaptureRecord(slot: schedule?.nextSlot(saved) ?? '')
       ..equipment = _equipment
       ..group = _group;
+    for (final h in format.header.where((h) => h.editable && h.inherited)) {
+      final last = _lastHeader(h);
+      if (last != null) r.header[h.id] = last;
+    }
     final order = format.orderField, unitField = schedule?.plan.unitField;
     final linked = _shift.fillLinked(format, r);
     if (unitField != null) {
@@ -111,11 +137,23 @@ class CaptureController extends GetxController {
       final last = order == null ? null : saved.where((x) => x.value(order).isNotEmpty).lastOrNull;
       if (last != null) {
         r.values[order!] = last.value(order);
-        schedule!.inherit(r, saved);
+        schedule!.inherit(r, saved, _shift.orders);
       }
     } else {
-      sap.keepLast(format, r, saved);
+      // Fuera de las inspecciones, lo que se llena una vez se copia del anterior.
+      if (saved.lastOrNull case final last?) {
+        for (final f in format.sections
+            .where((s) => s.oncePer == OncePer.shift || s.oncePer == OncePer.order)
+            .expand((s) => s.fields)) {
+          if (last.values[f.id] case final v?) r.values[f.id] = v;
+          if (last.points[f.id] case final a?) r.points[f.id] = a;
+          if (last.specification[f.id] case final v?) r.specification[f.id] = v;
+          if (last.actual[f.id] case final v?) r.actual[f.id] = v;
+        }
+      }
+      sap.keepLast(format, r, saved, _shift.orders);
     }
+    auto.fill(r);
     return r;
   }
 
@@ -126,9 +164,12 @@ class CaptureController extends GetxController {
   void _openNew({bool focus = false}) {
     if (!canStartNew) return _openSaved(saved.length - 1);
     _original = null;
-    record = _shift.draftOf(format) ?? _blank();
+    final draft = _shift.draftOf(format);
+    record = draft?.record ?? _blank();
     _reset();
-    if (format.isInspection) {
+    if (draft != null) {
+      _resume(draft);
+    } else if (format.isInspection) {
       sectionId = _firstPending();
     } else if (focus) {
       // El código SAP se conserva del registro anterior: se empieza después.
@@ -186,7 +227,7 @@ class CaptureController extends GetxController {
   void goHome() {
     if (_blockedByEdit()) return;
     _stash();
-    _shift.revision.value++; // el inicio muestra el registro a medias
+    _shift.closeCapture(format);
     Get.back<void>();
   }
 
@@ -196,6 +237,7 @@ class CaptureController extends GetxController {
       _shift.keepDraft(format, null);
       record = _blank();
     } else {
+      _shift.keepCorrection(format, null);
       record = _original!.copy();
     }
     _reset();
@@ -216,10 +258,13 @@ class CaptureController extends GetxController {
   }
 
   /// El registro en captura, aunque se esté viendo otro.
-  CaptureRecord get pendingRecord => isNew ? record : _shift.draftOf(format) ?? _blank();
+  CaptureRecord get pendingRecord => isNew ? record : _shift.draftOf(format)?.record ?? _blank();
 
   bool idleOf(CaptureRecord r) => checker.isIdle(r);
   bool alertOf(CaptureRecord r) => checker.hasAlert(r, saved);
+
+  /// En qué va el envío de un registro guardado.
+  QueuedOperation? operationOf(CaptureRecord r) => Get.find<SyncService>().operationOf(r.id);
 
   // ---- encabezado ----
   List<String> get equipmentOptions => _shift.equipmentFor(format);
@@ -227,8 +272,9 @@ class CaptureController extends GetxController {
   String headerValue(HeaderItem h) => switch (h.source) {
         HeaderSource.fixed => h.editable ? _editableHeader(h) : h.value,
         HeaderSource.equipment => record.equipment,
+        HeaderSource.unit || HeaderSource.workCenter || HeaderSource.shiftName => auto.of(h.source, record),
         HeaderSource.group => record.group,
-        HeaderSource.shift => '${shortDate(_shift.now)} · ${_shift.shift.name}',
+        HeaderSource.shift => '${shortDate(_shift.dateOf(format))} · ${_shift.shiftOf(format).name}',
         HeaderSource.reviewReason => schedule?.reason(record, saved) ?? '',
         HeaderSource.sapCode => switch (record.value(format.sapField?.id ?? '')) { '' => '—', final code => code },
         HeaderSource.compliance => _compliance(),
@@ -246,7 +292,8 @@ class CaptureController extends GetxController {
 
   /// Lo que se corrigió en este registro, o lo del último que se guardó.
   String _editableHeader(HeaderItem h) =>
-      record.header[h.id] ?? saved.where((r) => r.header.containsKey(h.id)).lastOrNull?.header[h.id] ?? h.value;
+      record.header[h.id] ?? (h.inherited ? _lastHeader(h) : null) ?? h.value;
+  String? _lastHeader(HeaderItem h) => saved.where((r) => r.header.containsKey(h.id)).lastOrNull?.header[h.id];
 
   void setHeader(HeaderSource source, String v) {
     if (source == HeaderSource.equipment) {
@@ -255,6 +302,8 @@ class CaptureController extends GetxController {
       _group = record.group = v;
     }
     if (!isNew) record.dirty = true;
+    auto.fill(record);
+    _stash();
     update();
   }
 
@@ -267,6 +316,7 @@ class CaptureController extends GetxController {
     sectionId = id;
     target = null;
     scan = ScanStep.closed;
+    _stash();
     update();
   }
 
@@ -300,6 +350,7 @@ class CaptureController extends GetxController {
     record.slot = slot.id;
     sectionId = _firstPending();
     target = null;
+    _stash();
     update();
   }
 
@@ -311,14 +362,13 @@ class CaptureController extends GetxController {
     record.dirty = true;
     if (isNew) {
       if (orderField != null && record.value(orderField) != before) {
-        schedule?.inherit(record, saved);
-        sap.keepLast(format, record, saved);
+        schedule?.inherit(record, saved, _shift.orders);
+        sap.keepLast(format, record, saved, _shift.orders);
       }
       sap.recall(format, record);
     }
-    for (final f in format.sections.expand((s) => s.fields)) {
-      if (f.automatic) record.values[f.id] = record.value(f.sameAs!);
-    }
+    auto.fill(record);
+    _stash();
     update();
   }
 
@@ -334,7 +384,8 @@ class CaptureController extends GetxController {
 
   void addNote(String phrase) => _change((r) {
         final notes = r.notes.trimRight();
-        r.notes = notes.isEmpty ? phrase : '$notes${RegExp(r'[.!?]$').hasMatch(notes) ? '' : '.'} $phrase';
+        final text = notes.isEmpty ? phrase : '$notes${RegExp(r'[.!?]$').hasMatch(notes) ? '' : '.'} $phrase';
+        if (text.length <= maxNotes) r.notes = text;
       });
 
   // ---- disposición ----
@@ -357,7 +408,11 @@ class CaptureController extends GetxController {
   // ---- etiqueta del rollo ----
   RollLabel get label => _shift.sampleLabel;
   List<FormatField> get labelFields => [for (final f in section.fields) if (f.labelData != null) f];
-  bool get canScan => section.type == SectionType.fields && labelFields.isNotEmpty;
+
+  /// La cámara está pendiente y la etiqueta es de ejemplo: con la plataforma no
+  /// se ofrece, para que esos datos no lleguen allá.
+  bool get canScan =>
+      Get.find<TabletService>().isSimulated && section.type == SectionType.fields && labelFields.isNotEmpty;
 
   void setScan(ScanStep step) {
     scan = step;
@@ -460,7 +515,8 @@ class CaptureController extends GetxController {
       case TargetKind.sap:
         return const KeyboardField(label: 'Buscar código SAP o descripción', type: FieldType.text);
       case TargetKind.header:
-        return KeyboardField(label: format.header.firstWhere((h) => h.id == t.id).label, type: FieldType.text);
+        final h = format.header.firstWhere((h) => h.id == t.id);
+        return KeyboardField(label: '${h.label}${h.required ? ' · obligatorio' : ''}', type: h.type);
       case TargetKind.key:
         final c = configuration.catalogs[t.catalog]!;
         return KeyboardField(
@@ -476,13 +532,23 @@ class CaptureController extends GetxController {
   }
 
   String get typed => target?.read(record) ?? '';
-  void _write(String v) => _change((r) => target!.write(r, v));
+  void _write(String v) {
+    if (target!.kind == TargetKind.notes && v.length > maxNotes && v.length > typed.length) return;
+    _change((r) => target!.write(r, v));
+  }
+
+  /// Lo que acepta la plataforma en las observaciones.
+  static const maxNotes = 500;
 
   void typeDigit(String d) {
     var v = typed;
     if (keyboardField.type == FieldType.time) {
       if (v.length >= 5) return;
       if (v.length == 2) v += ':';
+    }
+    if (keyboardField.type == FieldType.date) {
+      if (v.length >= 10) return;
+      if (v.length == 2 || v.length == 5) v += '/';
     }
     _write(v + d);
   }
@@ -557,10 +623,11 @@ class CaptureController extends GetxController {
       SectionType.measures => [
           for (final f in s.fields) ...[
             if (!f.fixedRange &&
+                f.target.isEmpty &&
                 (target == InputTarget.specification(f.id) ||
                     (f.required && (record.specification[f.id] ?? '').isEmpty)))
               InputTarget.specification(f.id),
-            if (f.required || target == InputTarget.actual(f.id) || (record.specification[f.id] ?? '').isNotEmpty)
+            if (f.required || f.target.isNotEmpty || target == InputTarget.actual(f.id) || (record.specification[f.id] ?? '').isNotEmpty)
               InputTarget.actual(f.id),
           ],
         ],
@@ -598,7 +665,7 @@ class CaptureController extends GetxController {
     final edited = !isNew;
     final position = index;
     _tidy();
-    _shift.save(format, record, replaces: _original, schedule: schedule);
+    _shift.save(format, record, replaces: _original);
     final name = nameOf(record, position);
     _openNew(focus: true);
     final next = nameOf(record, saved.length);
@@ -617,9 +684,9 @@ class CaptureController extends GetxController {
     for (final h in format.header) {
       if (h.editable) record.header[h.id] = _editableHeader(h);
     }
-    // Un campo automático solo no cuenta como captura de su sección.
+    // Un campo que copia a otro no cuenta como captura de su sección.
     for (final s in sections) {
-      final automatic = s.fields.where((f) => f.automatic);
+      final automatic = s.fields.where((f) => f.sameAs != null);
       if (s.fields.every((f) => f.automatic || record.value(f.id).trim().isEmpty)) {
         for (final f in automatic) {
           record.values[f.id] = '';
@@ -639,7 +706,7 @@ class CaptureController extends GetxController {
 
   Future<void> finish() async {
     if (_blockedByEdit()) return;
-    final draft = isNew ? record : _shift.draftOf(format);
+    final draft = isNew ? record : _shift.draftOf(format)?.record;
     if (configuration.settings.requireCompleteRecord && draft != null && _hasData(draft)) {
       ToastService.to.show(
         'Guarda o descarta ${noun.pick('el', 'la')} ${noun.singular.toLowerCase()} en captura antes de terminar el '
@@ -659,18 +726,26 @@ class CaptureController extends GetxController {
     final open = schedule == null || schedule!.plan.unitsOptional
         ? 0
         : schedule!.slots.where((s) => !saved.any((r) => r.slot == s.id)).length;
+    final sync = Get.find<SyncService>();
+    final online = sync.status.value == ConnectionStatus.online;
     final ok = await FinishDialog.show(
       formatName: format.shortName,
       savedText: noun.count(saved.length),
       message: '${open == 0 ? '' : format.byUnit ? '${open == 1 ? 'Falta' : 'Faltan'} $open por capturar. ' : open == 1 ? 'Queda 1 revisión sin capturar. ' : 'Quedan $open revisiones sin capturar. '}'
-          'Al terminar, el turno llega a la plataforma como Cerrado para que Producción lo revise.',
+          '${saved.isEmpty ? 'Sin registros no se envía nada. ' : 'Al terminar, el turno llega a la plataforma como Cerrado para que Producción lo revise. Después ya no se puede corregir.'}'
+          '${online ? '' : ' Ahora no hay conexión: se guarda en la tableta y se envía solo cuando vuelva.'}',
     );
     if (!ok) return;
-    _shift.finishShift(format);
+    final count = noun.count(saved.length);
+    _shift
+      ..finishShift(format)
+      ..closeCapture(format);
     Get.back<void>();
-    // El envío está pendiente: no se avisa como enviado.
-    ToastService.to.show('Turno de ${format.shortName} terminado con ${noun.count(saved.length)}. '
-        'Demostración: no se envió a la plataforma.');
+    ToastService.to.show('Turno de ${format.shortName} terminado con $count. '
+        '${online ? 'Se está enviando.' : 'Pendiente de sincronizar: se envía solo al volver la conexión.'}');
+    // Primero aparece como pendiente; el envío corre aparte.
+    await sync.refreshOutbox();
+    unawaited(sync.sync(download: false));
   }
 
   // ---- textos del cierre ----

@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Lo capturado se queda en la tableta: no se copia al respaldo de Google. -->
     <application
+        android:allowBackup="false"
         android:label="Producción Corte y Violines"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

@@ -10,7 +10,7 @@ enum KeyTone { normal, function, confirm }
 class KeyButton extends StatelessWidget {
   const KeyButton(this.label, this.onTap,
       {super.key, this.tone = KeyTone.normal, this.semantics, this.icon, this.active = false, this.fontSize = 26,
-      this.radius = 12});
+      this.radius = 12, this.iconSize = 22});
 
   final String label;
 
@@ -22,6 +22,7 @@ class KeyButton extends StatelessWidget {
   final bool active;
   final double fontSize;
   final double radius;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +46,7 @@ class KeyButton extends StatelessWidget {
         shadow: const [BoxShadow(color: Color(0x2E191862), offset: Offset(0, 1))],
         child: Center(
           child: icon != null
-              ? AppIcon(icon!, size: 22, color: fg)
+              ? AppIcon(icon!, size: iconSize, color: fg)
               : Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: FittedBox(

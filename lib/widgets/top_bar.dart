@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import 'package:production_capture/modules/sync/sync_dialog.dart';
 import 'package:production_capture/modules/user/user_dialog.dart';
 import 'package:production_capture/services/shift_service.dart';
+import 'package:production_capture/services/sync_service.dart';
 import 'package:production_capture/theme/app_theme.dart';
 import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
@@ -61,21 +63,29 @@ class TopBar extends StatelessWidget implements PreferredSizeWidget {
       );
 }
 
-/// Fijo en «En línea», como en el prototipo. Los estados sin conexión y de
-/// sincronización faltan por diseñar.
+/// Estado de la conexión y turnos por enviar. Al tocarla abre el detalle de la
+/// sincronización. En el prototipo solo existe «En línea».
 class _ConnectionPill extends StatelessWidget {
   const _ConnectionPill();
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(color: AppColors.onNavySoft, borderRadius: BorderRadius.circular(999)),
-        child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
-          Container(
-              width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFF6FD39B), shape: BoxShape.circle)),
-          Text('En línea', style: appText(14, 20, weight: w600, color: Colors.white)),
-        ]),
-      );
+  Widget build(BuildContext context) => Obx(() {
+        final sync = Get.find<SyncService>();
+        final status = sync.status.value, unsent = sync.unsent, rejected = sync.rejected.isNotEmpty;
+        final color = rejected ? AppColors.onNavyError : status.onNavy;
+        return Tappable(
+          key: const ValueKey('connection'),
+          onTap: SyncDialog.show,
+          label: '${status.label}. $unsent por enviar. Ver sincronización',
+          color: AppColors.onNavySoft,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+            Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+            Text(unsent == 0 ? status.label : '${status.label} · $unsent por enviar',
+                style: appText(14, 20, weight: w600, color: Colors.white)),
+          ]),
+        );
+      });
 }
 
 class _UserButton extends StatelessWidget {
@@ -83,7 +93,8 @@ class _UserButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Obx(() {
-        final user = Get.find<ShiftService>().user.value!;
+        final user = Get.find<ShiftService>().user.value;
+        if (user == null) return const SizedBox(); // al cerrar sesión, mientras cambia de pantalla
         return Tappable(
           onTap: () => UserDialog.show(),
           label: 'Cambiar de usuario. Captura ${user.name}',
@@ -106,12 +117,13 @@ class _KeyboardSide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Obx(() {
-        final side = Get.find<ShiftService>().keyboardOnLeft;
+        final shift = Get.find<ShiftService>();
+        final side = shift.keyboardOnLeft;
         Widget option(String label, bool left) {
           final on = side.value == left;
           final fg = on ? AppColors.navy : AppColors.inkNav;
           return Tappable(
-            onTap: () => side.value = left,
+            onTap: () => shift.setKeyboardOnLeft(left),
             selected: on,
             label: 'Teclado a la ${label.toLowerCase()}',
             color: on ? AppColors.card : Colors.transparent,

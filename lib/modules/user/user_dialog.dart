@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import 'package:production_capture/logic/payroll_hash.dart';
 import 'package:production_capture/models/configuration.dart';
+import 'package:production_capture/models/shift_run.dart';
+import 'package:production_capture/routes/app_routes.dart';
 import 'package:production_capture/services/shift_service.dart';
 import 'package:production_capture/theme/app_theme.dart';
 import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
 import 'package:production_capture/widgets/key_button.dart';
 import 'package:production_capture/widgets/toast.dart';
-
-const _payrollLength = 5;
 
 /// Usuario: confirmar quién captura o cambiar de persona con su nómina
 /// completa. Lo tecleado se borra al cerrar; nunca se guarda ni se muestra.
@@ -32,14 +33,39 @@ class _UserDialogState extends State<UserDialog> {
   final _shift = Get.find<ShiftService>();
   String _typed = '';
 
-  AppUser? get _match => _typed.length == _payrollLength ? _shift.validPayroll(_typed) : null;
+  /// La persona de la nómina tecleada, cuando ya se comprobó.
+  AppUser? _match;
+
+  /// Comparar la huella tarda un momento, a propósito.
+  bool _checking = false;
+
+  Future<void> _type(String typed) async {
+    setState(() {
+      _typed = typed;
+      _match = null;
+      _checking = typed.length == payrollLength;
+    });
+    if (!_checking) return;
+    final match = await _shift.userByPayroll(typed);
+    if (!mounted || _typed != typed) return; // ya se borró o se cerró
+    setState(() {
+      _match = match;
+      _checking = false;
+    });
+  }
 
   void _enter() {
     final match = _match;
     if (match == null) return;
-    _shift.user.value = match;
+    _shift.signIn(match);
     ToastService.to.show('Ahora captura ${match.name}.');
     Get.back<bool>(result: true);
+  }
+
+  void _signOut() {
+    Get.back<bool>(result: false);
+    _shift.signOut();
+    Get.offAllNamed<void>(Routes.login);
   }
 
   @override
@@ -70,17 +96,20 @@ class _UserDialogState extends State<UserDialog> {
   Widget _title(String text) => Text(text, style: appText(22, 28, weight: w700, color: AppColors.navy));
 
   Widget _current() {
-    final user = _shift.user.value!;
+    final user = _shift.userAuthorized ? _shift.user.value : null;
     final f = widget.format;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _title(f == null ? 'Usuario de la tableta' : '¿Quién captura ${f.shortName}?'),
       const SizedBox(height: 16),
       Text(
-        f == null
+        user == null
+            ? 'Teclea tu número de nómina para entrar. Funciona aunque la tableta no tenga conexión.'
+            : f == null
             ? 'Cambia de operador sin terminar el turno: los registros quedan a nombre de quien los captura.'
             : 'Confirma que sigues tú o cambia de operador con su número de nómina antes de empezar.',
         style: appText(15, 22),
       ),
+      if (user != null) ...[
       const SizedBox(height: 16),
       Container(
         padding: const EdgeInsets.all(16),
@@ -103,6 +132,7 @@ class _UserDialogState extends State<UserDialog> {
       const SizedBox(height: 16),
       AppButton('Continuar como ${user.firstName}',
           tone: ButtonTone.success, expand: true, onTap: () => Get.back<bool>(result: true)),
+      ],
       const SizedBox(height: 16),
       CustomPaint(
         foregroundPainter: const DashedBorderPainter(BorderSide(color: AppColors.borderStrong, width: 2), 14),
@@ -120,30 +150,34 @@ class _UserDialogState extends State<UserDialog> {
       ),
       const SizedBox(height: 16),
       const Spacer(),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: AppButton('Cancelar', tone: ButtonTone.danger, onTap: () => Get.back<bool>(result: false)),
-      ),
+      Wrap(spacing: 12, runSpacing: 12, children: [
+        AppButton('Cancelar', tone: ButtonTone.danger, onTap: () => Get.back<bool>(result: false)),
+        // Durante una captura no: habría que salir de ella.
+        if (f == null && _shift.openFormat == null)
+          AppButton('Cerrar sesión', tone: ButtonTone.outline, onTap: _signOut),
+      ]),
     ]);
   }
 
   Widget _change() {
-    final complete = _typed.length == _payrollLength;
+    final complete = _typed.length == payrollLength;
     final (message, color) = !complete
         ? (
             _typed.isEmpty
-                ? 'Teclea los $_payrollLength dígitos de tu nómina'
-                : '${_typed.length} de $_payrollLength dígitos',
+                ? 'Teclea los $payrollLength dígitos de tu nómina'
+                : '${_typed.length} de $payrollLength dígitos',
             AppColors.ink
           )
+        : _checking
+            ? ('Comprobando…', AppColors.ink)
         : _match != null
             ? ('Nómina válida: toca Entrar', AppColors.ok)
             : ('Nómina no válida para esta tableta', AppColors.error);
     Widget digit(String d) =>
-        KeyButton(d, complete ? null : () => setState(() => _typed += d), key: ValueKey('payroll-$d'));
+        KeyButton(d, complete ? null : () => _type(_typed + d), key: ValueKey('payroll-$d'));
     final keys = [
       for (var i = 1; i <= 9; i++) digit('$i'),
-      KeyButton('⌫', _typed.isEmpty ? null : () => setState(() => _typed = _typed.substring(0, _typed.length - 1)),
+      KeyButton('⌫', _typed.isEmpty ? null : () => _type(_typed.substring(0, _typed.length - 1)),
           tone: KeyTone.function, icon: AppIcons.backspace, semantics: 'Borrar'),
       digit('0'),
       KeyButton('Entrar', _match == null ? null : _enter,
@@ -167,7 +201,7 @@ class _UserDialogState extends State<UserDialog> {
           SizedBox(
             height: 44,
             child: Row(spacing: 10, children: [
-              for (var i = 0; i < (_typed.isEmpty ? _payrollLength : _typed.length); i++)
+              for (var i = 0; i < (_typed.isEmpty ? payrollLength : _typed.length); i++)
                 Container(
                   width: 18,
                   height: 18,

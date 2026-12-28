@@ -2,7 +2,7 @@
 
 Captura por turno de la producción y las inspecciones de Corte, Violines y Costura (Magnera, planta Atlacomulco).
 
-**Alcance de esta versión: solo diseño y navegación.** Trabaja con datos de ejemplo en memoria. No hay API, sincronización, guardado en la tableta ni ingreso real; al cerrar la app se pierde lo capturado.
+**Local primero.** Un turno completo se captura sin red: ingresar, abrir formatos, capturar, corregir y terminar. La red solo es indispensable la primera vez, para bajar la configuración y los usuarios. La API de la plataforma solo sirve para sincronizar. También hay un servidor simulado dentro de la app, para probar sin ella.
 
 ## Cómo correrla
 
@@ -11,15 +11,25 @@ flutter pub get
 flutter run              # tableta o emulador, en horizontal
 flutter run -d chrome    # para revisar el diseño (ventana de 1280 x 800)
 flutter test
+dart run build_runner build   # solo al cambiar una tabla de lib/data/local_database.dart
 ```
 
-Requiere Flutter 3.50 o más reciente. Nóminas de ejemplo: 20481, 20517, 20634, 20702 y 20815.
+Requiere Flutter 3.50 o más reciente.
+
+**Con la plataforma:** en la primera pantalla escribe el nombre de la tableta, la dirección del servidor y la clave de esa tableta, que se genera en la plataforma, en Tabletas. Se puede cambiar después, desde Sincronización.
+
+**La clave no va en el código ni en este repositorio.** Se teclea en la tableta y queda en el almacén seguro del sistema. En la web el navegador puede impedir la conexión si el servidor no la permite (CORS); en la tableta no pasa.
+
+**Sin la plataforma:** deja el servidor en «simulado». Nóminas de ejemplo: 20481, 20517, 20634, 20702 y 20815. Al pasar del simulado a un servidor real se borra lo capturado de prueba: nunca se envía.
 
 ## Pantallas
 
 | Pantalla | Dónde está | Cómo se llega |
 |---|---|---|
-| Inicio | `modules/home/` | Al abrir la app |
+| Configurar tableta | `modules/setup/` | La primera vez, o desde Sincronización |
+| Ingreso | `modules/login/` | Al abrir la app y al cerrar sesión |
+| Inicio | `modules/home/` | Después de ingresar |
+| Sincronización | `modules/sync/` (diálogo) | Al tocar el estado de conexión |
 | Usuario | `modules/user/` (diálogo) | Al abrir un formato o tocar el nombre |
 | Captura | `modules/capture/` | Después de confirmar quién captura |
 | Cierre del registro | `modules/capture/sections/closing_section.dart` | Última pestaña de la captura |
@@ -32,23 +42,48 @@ Requiere Flutter 3.50 o más reciente. Nóminas de ejemplo: 20481, 20517, 20634,
 Sigue la de Auditorías integrales: GetX, un módulo por pantalla, código en inglés y textos en español.
 
 ```
-assets/demo/   configuration.json (centros, turnos, catálogos, reglas y formatos) · shift.json (turno de ejemplo)
+assets/demo/   lo que entrega el servidor simulado: configuration.json y server.json (usuarios con huella) · sample_label.json
 lib/
-  models/      configuración y registro
-  logic/       lectura de valores, reglas, franjas de inspección, vínculos entre formatos y memoria de códigos SAP; sin interfaz, con pruebas
-  services/    shift_service.dart: el turno en memoria
+  data/        base local: tablas (Drift/SQLite), lecturas y cola de escrituras
+  models/      configuración, turno y registro
+  logic/       lectura de valores, reglas, franjas de inspección, vínculos entre formatos, memoria de órdenes y códigos SAP, huella de nómina y record_body.dart, el registro como se envía; sin interfaz, con pruebas
+  services/    shift_service.dart: el turno · sync_service.dart: envío y descarga · tablet_service.dart: nombre, servidor y clave
+  sync/        http_api.dart: la API · home_adapter.dart: traduce `home/` a la configuración de la app · simulated_api.dart: el servidor simulado
   modules/     pantallas
   widgets/     componentes compartidos; app_icon.dart trae los iconos del prototipo
   theme/       colores y texto de MagneraCoa
 ```
 
-**No hay código por formato.** Las secciones, los campos, el encabezado y las reglas salen de `configuration.json`. La forma de ese JSON es provisional: el contrato de la API está pendiente.
+**No hay código por formato.** Las secciones, los campos, el encabezado y las reglas salen de `GET home/`. `home_adapter.dart` los traduce a la forma de `assets/demo/configuration.json`, que es la que leen las pantallas.
 
 Un formato puede llenarse desde otro (`link`): «Inocuidad de kits» de Costura toma la orden y el número de cada kit que Corte entregó en «Kits a Costura».
 
-## Dónde se conecta el back
+## Cómo trabaja sin red
 
-En `lib/services/shift_service.dart`: `load()` (configuración y órdenes), `validPayroll()` (ingreso), `save()` (guardado local) y `finishShift()` (envío como «Cerrado»).
+- **Guardado.** Cada tecla se guarda al momento en SQLite, fuera del hilo de la pantalla. Un registro y el cierre de un turno se guardan completos o no se guardan. Si la tableta no puede escribir (por ejemplo, sin espacio), aparece un aviso fijo y se sigue intentando.
+- **Retomar.** Si la app se cierra a media captura, al abrirla pide la nómina y vuelve al mismo registro y sección, también en una corrección.
+- **Turno.** Empieza con lo primero que se captura en un formato y conserva la versión de configuración con la que empezó. Si llega el siguiente turno sin haberlo terminado, la tarjeta lo avisa y hay que terminarlo antes de empezar otro.
+- **Envío.** Cada registro y cada corrección se envían al guardarlos, y el cierre al terminar el turno, cuando ya llegaron todos sus registros. Sin red se juntan en una cola y salen en orden, en lotes de hasta 500; se reintenta cada minuto y al volver la red. El id del turno y de cada registro es un UUID v4 creado en la tableta, así que repetir un envío no duplica nada.
+- **Rechazos.** Lo que la plataforma rechaza queda «Por corregir» en Sincronización, con el motivo. «Corregir» reabre el turno si ya se había terminado. Un turno no se cierra mientras tenga algo por corregir.
+- **Correcciones.** Un registro enviado se puede corregir hasta que el turno se cierra. Lo que llega después de cerrado ya no entra: se avisa y el registro sigue en la tableta.
+- **Varias tabletas.** Si otra tableta tiene abierto ese formato en ese centro y turno, y la plataforma ya lo sabía al sincronizar, aquí se continúa el mismo turno. Si las dos empezaron sin saber una de la otra, quedan dos turnos.
+- **Descarga.** Al abrir la app, al volver la red y cada 5 minutos.
+- **Borrado.** Solo se borra lo que el servidor confirmó, después de `settings.retention_days` días (la API no lo manda: son 30).
+- **Ingreso.** Al abrir la app siempre se teclea la nómina, de 5 dígitos; la sesión no se conserva. Se compara con las huellas de la tableta. Si no está y hay red, se actualiza la lista de usuarios antes de rechazarla (5 s como máximo).
+- **Nómina.** Se compara en la tableta con la huella que manda la plataforma (PBKDF2) y nunca se envía; por eso no se usa `access/`. La clave del servidor va en el almacén seguro del sistema.
+- **Herencia.** Las órdenes con sus medidas y lo último de cada código SAP se recuerdan entre turnos. Las medidas, las secciones semanales y los formatos vinculados también se comparten entre tabletas.
+
+## La API
+
+Se usan dos llamadas, con la clave en `X-Api-Key`: `GET home/` (con ETag) y `POST sync/`. `test/fake_platform.dart` imita sus respuestas según la guía, y `test/fixtures/home.json` es un `home/` de ejemplo. Ninguna prueba toca un servidor real.
+
+La API no trae estos datos y la app los resuelve así:
+
+- **Grupo (A, B o C):** no viene; se envía el nombre del turno, como en la guía.
+- **Orden, folio y descripción del material:** no vienen marcados; se reconocen por el nombre del campo. Si cambian de nombre en la plataforma, dejan de heredarse.
+- **Cambio de versión:** la guía pide usar la versión nueva en los registros siguientes; la app termina el turno con la versión con la que empezó.
+
+En la web, `web/sqlite3.wasm` (sqlite3 3.9.4) y `web/drift_worker.js` (drift 2.36.0) deben ser de la misma versión que los paquetes.
 
 ## Diferencias con el prototipo
 
@@ -59,14 +94,14 @@ La app sigue el artboard «Tableta» publicado al 24 de diciembre de 2026, con s
 - Una hora o una fracción incompleta («42 1/», «25:00») bloquea el guardado.
 - Los controles crecen a 44 px. Las teclas de letras miden unos 35 px de ancho, porque diez no caben en un tercio de la pantalla, y se compensan con más alto.
 - «Escanear etiqueta» muestra una etiqueta dibujada con datos de ejemplo, en lugar de la foto del prototipo.
-- Al terminar el turno, el aviso dice que no se envió, porque todavía no hay envío.
+- El ingreso sigue su propio diseño («Ingreso · Producción Corte y Violines»), con la letra y los colores de la app. «Modo demostración» solo sale con el servidor simulado.
+- Nuevas, sin prototipo: cerrar sesión, configurar tableta, sincronización, los estados de conexión y los dos últimos datos del inicio.
 
 ## Pendiente
 
-- **Por diseñar:** sin conexión, pendiente de sincronizar, error de sincronización, primera descarga y configuración inicial de la tableta. «En línea» y «Configuración sincronizada» son fijos.
-- **Escanear etiqueta:** falta usar la cámara y leer los códigos; hoy siempre devuelve la misma etiqueta de ejemplo.
-- **Código SAP:** el catálogo y lo que se recuerda de cada código viven en memoria.
-- **Por definir:** el contrato de la API, de dónde salen orden, componente, cliente y tela (hoy de ejemplo), y los horarios de turno.
+- **Revisiones a medio turno:** al empezar tarde, la app propone la primera franja del turno y no la de la hora actual, como el prototipo.
+- **Escanear etiqueta:** falta usar la cámara y leer los códigos; con el servidor simulado devuelve una etiqueta de ejemplo y con la plataforma el botón no sale.
+- **Personas:** quien captura debe tener su nómina registrada en la plataforma.
 - **Limpieza Costura (FCD-00209):** el formato llega sin actividades; las tres que se ven son ejemplos del prototipo.
 - **Turno 3:** la regla de «hora de término posterior al inicio» bloquea una actividad que cruza la medianoche (23:30 a 00:30).
 - **Inspecciones por equipo:** las franjas se llevan por formato, así que Violinera 1 y Violinera 2 comparten las mismas.

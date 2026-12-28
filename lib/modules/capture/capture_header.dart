@@ -133,7 +133,13 @@ class CaptureHeader extends StatelessWidget {
       label: 'Editar ${h.label}: $value',
       radius: 10,
       color: AppColors.card,
-      border: BorderSide(color: on ? AppColors.violet : AppColors.borderStrong, width: 2),
+      border: BorderSide(
+          color: on
+              ? AppColors.violet
+              : c.errors.any((e) => e.target == target)
+                  ? AppColors.error
+                  : AppColors.borderStrong,
+          width: 2),
       shadow: on ? AppShadows.focusSmall : null,
       padding: const EdgeInsets.only(left: 10, right: 6),
       child: Row(spacing: 2, children: [

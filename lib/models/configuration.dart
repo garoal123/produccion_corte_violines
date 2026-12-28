@@ -1,9 +1,10 @@
 /// Configuración que arma las pantallas: centros, turnos, catálogos, reglas y
-/// formatos. Hoy sale de `assets/demo/configuration.json`; cuando exista la API
-/// solo cambia de dónde se lee.
-///
-/// La forma del JSON es provisional: el contrato de la API está pendiente.
+/// formatos. Se lee siempre de la base local. Es la forma propia de la app: lo que
+/// manda la plataforma en `home/` se traduce en `sync/home_adapter.dart`, y el
+/// servidor simulado la entrega tal cual (`assets/demo/configuration.json`).
 library;
+
+import 'dart:math' as math;
 
 typedef Json = Map<String, dynamic>;
 
@@ -12,7 +13,9 @@ List<String> _strings(dynamic v) => [for (final x in (v as List? ?? const [])) x
 
 class Configuration {
   Configuration.fromJson(Json j)
-      : workCenters = _list(j['work_centers'], WorkCenter.fromJson),
+      : version = j['version'] as String,
+        plant = j['plant'] as String,
+        workCenters = _list(j['work_centers'], WorkCenter.fromJson),
         shifts = _list(j['shifts'], Shift.fromJson),
         groups = _strings(j['groups']),
         settings = CaptureSettings(j['settings'] as Json),
@@ -20,13 +23,17 @@ class Configuration {
         sapCodes = _list(j['sap_codes'], SapCode.fromJson),
         formats = _list(j['formats'], CaptureFormat.fromJson);
 
+  /// Un turno termina con la versión con la que empezó.
+  final String version;
+  final String plant;
   final List<WorkCenter> workCenters;
   final List<Shift> shifts;
   final List<String> groups;
   final CaptureSettings settings;
   final Map<String, Catalog> catalogs;
 
-  /// Catálogo SAP. Crece al leer una etiqueta o usar un código nuevo.
+  /// Catálogo SAP del servidor. Los códigos conocidos en la tableta se agregan
+  /// en `SapMemory`.
   final List<SapCode> sapCodes;
   final List<CaptureFormat> formats;
 
@@ -81,6 +88,10 @@ class CaptureSettings {
   bool get requireCompleteRecord => _values['require_complete_record'] as bool;
   bool get requirePayrollOnOpen => _values['require_payroll_on_open'] as bool;
   bool get keyboardOnLeft => _values['keyboard_side'] != 'right';
+
+  /// Días que un turno ya recibido por el servidor se queda en la tableta. Al
+  /// menos una semana: las secciones semanales se consultan ahí.
+  int get retentionDays => math.max(7, _values['retention_days'] as int? ?? 30);
 }
 
 /// Frases rápidas para las observaciones generales.
@@ -91,12 +102,19 @@ class Catalog {
   Catalog.fromJson(this.id, Json j)
       : name = j['name'] as String,
         unit = j['unit'] as String,
+        required = j['required'] as bool? ?? false,
         keys = _list(j['keys'], CatalogKey.fromJson);
 
   final String id;
   final String name;
   final String unit;
+
+  /// Hay que capturar al menos una clave.
+  final bool required;
   final List<CatalogKey> keys;
+
+  /// Campo de la plataforma: «1-corte/k-desp» es `k-desp`.
+  static String fieldId(String catalogId) => catalogId.split('/').last;
 
   bool get inHours => unit == 'h';
   CatalogKey? key(String code) => keys.where((k) => k.code == code).firstOrNull;
@@ -122,26 +140,44 @@ class CatalogKey {
 enum FormatKind { production, inspection }
 
 /// Cómo se contestan los puntos de un formato.
-enum AnswerSet {
-  verification('Conforme', 'No conforme'),
-  cleaning('Realizada', 'No realizada'),
-  compliance('Cumple', 'No cumple', canSkip: false);
+class AnswerSet {
+  const AnswerSet(this.good, this.bad, [this.skip = '']);
 
-  const AnswerSet(this.good, this.bad, {this.canSkip = true});
+  static const verification = AnswerSet('Conforme', 'No conforme', 'N/A');
+  static const cleaning = AnswerSet('Realizada', 'No realizada', 'N/A');
+  static const compliance = AnswerSet('Cumple', 'No cumple');
+
+  /// Un nombre, o la lista de respuestas: la segunda siempre es la que alerta.
+  static AnswerSet parse(dynamic v) {
+    if (v is List && v.length > 1) {
+      final good = v[0] as String, bad = v[1] as String, skip = v.length > 2 ? v[2] as String : '';
+      for (final known in const [verification, cleaning, compliance]) {
+        if (known.good == good && known.bad == bad && known.skip == skip) return known;
+      }
+      return AnswerSet(good, bad, skip);
+    }
+    return switch (v) { 'cleaning' => cleaning, 'compliance' => compliance, _ => verification };
+  }
+
   final String good;
   final String bad;
 
-  /// Ofrece también «N/A».
-  final bool canSkip;
+  /// La que no aplica; vacía si no se ofrece.
+  final String skip;
+  bool get canSkip => skip.isNotEmpty;
 }
 
 /// Estado de la máquina en una revisión. Si no captura, se guarda vacía.
 class Disposition {
   Disposition.fromJson(Json j)
       : label = j['label'] as String,
+        id = j['id'] as String? ?? '',
         captures = j['captures'] as bool;
 
   final String label;
+
+  /// Id con el que se envía.
+  final String id;
   final bool captures;
 }
 
@@ -150,6 +186,8 @@ class CaptureFormat {
       : id = j['id'] as String,
         name = j['name'] as String,
         shortName = j['short_name'] as String,
+        remoteId = j['remote_id'] as int?,
+        version = j['version'] as int? ?? 1,
         codes = (j['codes'] as Json).cast<String, String>(),
         active = j['active'] as bool,
         kind = FormatKind.values.byName(j['kind'] as String),
@@ -157,7 +195,7 @@ class CaptureFormat {
         noun = RecordNoun.fromJson(j['record'] as Json),
         frequency = j['frequency'] as String?,
         orderField = j['order_field'] as String?,
-        answers = AnswerSet.values.byName(j['answers'] as String? ?? 'verification'),
+        answers = AnswerSet.parse(j['answers']),
         dispositions = _list(j['dispositions'], Disposition.fromJson),
         inspection = j['inspection'] == null ? null : InspectionPlan.fromJson(j['inspection'] as Json),
         link = j['link'] == null ? null : FormatLink.fromJson(j['link'] as Json),
@@ -168,6 +206,10 @@ class CaptureFormat {
   final String id;
   final String name;
   final String shortName;
+
+  /// Id y versión en la plataforma. Van en cada registro que se envía.
+  final int? remoteId;
+  final int version;
 
   /// Código del formato por centro de trabajo.
   final Map<String, String> codes;
@@ -201,16 +243,18 @@ class CaptureFormat {
   /// Una captura por máquina, área, carro o kit, en vez de por hora.
   bool get byUnit => inspection?.byUnit ?? false;
 
-  /// Secciones con algo que llenar en la unidad [unit].
-  List<FormatSection> sectionsFor(String unit) => [
+  /// Secciones con algo que llenar en la unidad [unit]. Con [value] se quitan
+  /// también los campos que dependen de otro que no tiene la respuesta que piden.
+  List<FormatSection> sectionsFor(String unit, {String Function(String id)? value}) => [
         for (final s in sections)
           if (!s.hasFields)
             s
-          else if (s.fields.where((f) => f.appliesTo(unit)).toList() case final fields when fields.isNotEmpty)
+          else if (s.fields.where((f) => f.appliesTo(unit) && (value == null || f.isShown(value))).toList() case final fields when fields.isNotEmpty)
             s.withFields(fields),
       ];
 
-  String fieldLabel(String id) => sections.expand((s) => s.fields).firstWhere((f) => f.id == id).label;
+  FormatField? field(String id) => sections.expand((s) => s.fields).where((f) => f.id == id).firstOrNull;
+  String fieldLabel(String id) => field(id)?.label ?? id;
 
   FormatField? get sapField =>
       sections.expand((s) => s.fields).where((f) => f.type == FieldType.sap).firstOrNull;
@@ -261,6 +305,8 @@ class InspectionPlan {
           ..._strings(j['units']),
           for (var i = 1; i <= (j['unit_count'] as int? ?? 0); i++) '$i',
         ],
+        numbered = j['unit_count'] != null,
+        unitsAreEquipment = j['units_are_equipment'] as bool? ?? false,
         unitPrefix = j['unit_prefix'] as String? ?? '',
         unitField = j['unit_field'] as String?,
         unitsInOrder = j['units_in_order'] as bool? ?? false,
@@ -275,6 +321,12 @@ class InspectionPlan {
   /// Máquinas, áreas o carros por revisar una vez en el turno; vacío va por
   /// hora, salvo que haya [unitField].
   final List<String> units;
+
+  /// Las unidades van del 1 en adelante: carros.
+  final bool numbered;
+
+  /// La unidad es la máquina o el área que se captura.
+  final bool unitsAreEquipment;
 
   /// Va antes del nombre de la unidad: «Carro 4».
   final String unitPrefix;
@@ -303,10 +355,19 @@ class InspectionPlan {
 }
 
 enum HeaderSource {
-  /// Valor de la orden. Hoy es de ejemplo: falta definir de dónde llega.
+  /// Texto fijo, o un dato de la orden que se captura.
   fixed,
   equipment,
+
+  /// La máquina o el área de la captura, cuando se hace una por cada una.
+  unit,
+  workCenter,
   group,
+
+  /// Nombre del turno, sin la fecha.
+  shiftName,
+
+  /// Fecha y turno.
   shift,
   reviewReason,
 
@@ -320,6 +381,8 @@ enum HeaderSource {
   compliance;
 
   static HeaderSource parse(String v) => switch (v) {
+        'work_center' => workCenter,
+        'shift_name' => shiftName,
         'review_reason' => reviewReason,
         'sap_code' => sapCode,
         _ => values.byName(v),
@@ -332,7 +395,10 @@ class HeaderItem {
         label = j['label'] as String,
         source = HeaderSource.parse(j['source'] as String),
         value = j['value'] as String? ?? '',
-        editable = j['editable'] as bool? ?? false;
+        editable = j['editable'] as bool? ?? false,
+        type = FieldType.values.byName(j['type'] as String? ?? 'text'),
+        required = j['required'] as bool? ?? false,
+        inherited = j['inherited'] as bool? ?? true;
 
   final String id;
   final String label;
@@ -341,6 +407,11 @@ class HeaderItem {
 
   /// Se corrige con el teclado y se guarda con cada registro.
   final bool editable;
+  final FieldType type;
+  final bool required;
+
+  /// Pasa de un registro al siguiente.
+  final bool inherited;
 }
 
 enum RuleType {
@@ -350,10 +421,15 @@ enum RuleType {
   /// Suma en minutos de un catálogo de horas.
   catalogMinutes('catalog_minutes'),
 
-  /// Diferencia porcentual entre dos campos.
-  percentDifference('percent_difference'),
+  /// Un campo, o la suma de un catálogo, arriba o abajo de un valor.
+  maximum('maximum'),
+  minimum('minimum'),
 
-  /// La segunda hora debe ser posterior a la primera. Bloquea el guardado.
+  /// Diferencia entre dos campos: en porcentaje o en su unidad.
+  percentDifference('percent_difference'),
+  difference('difference'),
+
+  /// La segunda hora debe ser posterior a la primera.
   timeOrder('time_order'),
 
   /// Medidas fuera de tolerancia y puntos No conforme.
@@ -368,6 +444,8 @@ class FormatRule {
       : type = RuleType.values.firstWhere((t) => t.key == j['type']),
         name = j['name'] as String? ?? '',
         catalog = j['catalog'] as String? ?? '',
+        key = j['key'] as String? ?? '',
+        blocks = j['blocks'] as bool? ?? j['type'] == RuleType.timeOrder.key,
         field = (j['field'] ?? j['base_field'] ?? '') as String,
         otherField = j['other_field'] as String? ?? '',
         limit = j['limit'] as num? ?? 0,
@@ -376,6 +454,12 @@ class FormatRule {
   final RuleType type;
   final String name;
   final String catalog;
+
+  /// Solo cuenta esta clave del catálogo; vacía, todas.
+  final String key;
+
+  /// Al pasar el límite no deja guardar.
+  final bool blocks;
   final String field;
   final String otherField;
   final num limit;
@@ -446,6 +530,7 @@ enum FieldType {
   decimal('Número decimal'),
   fraction('Medida con fracción'),
   time('Hora (24 h)'),
+  date('Fecha (dd/mm/aaaa)'),
   text('Texto y números'),
   select('Selección'),
   sap('Código SAP'),
@@ -475,6 +560,13 @@ class FormatField {
         remembered = j['remembered'] as bool? ?? false,
         sapDescription = j['sap_description'] as bool? ?? false,
         labelData = j['label_data'] as String?,
+        blocks = j['blocks'] as bool?,
+        target = j['target'] as String? ?? '',
+        fixedValue = j['fixed_value'] as String?,
+        auto = j['auto'] == null ? null : HeaderSource.parse(j['auto'] as String),
+        formula = j['formula'] == null ? null : Formula.fromJson(j['formula'] as Json),
+        _conditionField = (j['condition'] as Json?)?['field'] as String?,
+        _conditionValues = _strings((j['condition'] as Json?)?['values']),
         detail = j['detail'] as String? ?? '',
         _onlyUnits = _strings(j['only_units']),
         _exceptUnits = _strings(j['except_units']);
@@ -510,12 +602,28 @@ class FormatField {
   /// Dato de la etiqueta del rollo que lo llena al escanear.
   final String? labelData;
 
+  /// Fuera de rango no deja guardar (true) o guarda con alerta (false). Sin
+  /// decirlo, un campo bloquea y una medida alerta.
+  final bool? blocks;
+
+  /// Medida de la orden que ya viene en el formato: no se captura.
+  final String target;
+
+  /// Lo que se llena solo: un texto fijo, un dato del turno o un cálculo.
+  final String? fixedValue;
+  final HeaderSource? auto;
+  final Formula? formula;
+  final String? _conditionField;
+  final List<String> _conditionValues;
+
   /// Quién lo hace y con qué, en las actividades de limpieza.
   final String detail;
   final List<String> _onlyUnits;
   final List<String> _exceptUnits;
 
-  bool get automatic => sameAs != null;
+  bool get automatic => sameAs != null || fixedValue != null || auto != null || formula != null;
+  bool isShown(String Function(String id) value) =>
+      _conditionField == null || _conditionValues.contains(value(_conditionField));
   bool appliesTo(String unit) =>
       (_onlyUnits.isEmpty || _onlyUnits.contains(unit)) && !_exceptUnits.contains(unit);
 
@@ -523,4 +631,15 @@ class FormatField {
   String get plainLabel => label.replaceFirst(RegExp(r'^\d+\. '), '');
   String get unitSuffix => unit.isEmpty ? '' : ' $unit';
   String get rangeText => '${min ?? '—'} a ${max ?? '—'}';
+}
+
+/// Cálculo entre campos.
+class Formula {
+  Formula.fromJson(Json j)
+      : operation = j['operation'] as String,
+        fields = _strings(j['fields']);
+
+  /// suma, resta, multiplicacion, division, porcentaje, minutos u horas.
+  final String operation;
+  final List<String> fields;
 }

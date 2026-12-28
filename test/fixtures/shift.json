@@ -1,38 +1,5 @@
 {
   "now": "2026-12-18T11:24:00",
-  "plant": "Atlacomulco",
-  "users": [
-    {
-      "payroll": "20481",
-      "name": "Ana Torres",
-      "role": "Operador de corte",
-      "group": "A"
-    },
-    {
-      "payroll": "20517",
-      "name": "Raúl Méndez",
-      "role": "Operador de corte",
-      "group": "A"
-    },
-    {
-      "payroll": "20634",
-      "name": "Sofía Ramos",
-      "role": "Operador de violines",
-      "group": "B"
-    },
-    {
-      "payroll": "20702",
-      "name": "Jorge Lara",
-      "role": "Supervisor de producción",
-      "group": "A"
-    },
-    {
-      "payroll": "20815",
-      "name": "Marta Ríos",
-      "role": "Líder de Costura",
-      "group": "C"
-    }
-  ],
   "records": {
     "cutting": {
       "cutting_production": [
@@ -980,17 +947,5 @@
       },
       "captured_on": "18 dic 2026"
     }
-  ],
-  "sample_label": {
-    "code": "1000010793",
-    "description": "9FILLP052W CORDS",
-    "lot": "YW40000037",
-    "order": "1081043",
-    "gross_weight": "309",
-    "tare": "177",
-    "net_weight": "132",
-    "length_yards": "40367",
-    "unit": "LY",
-    "machine": "WBEW4"
-  }
+  ]
 }

@@ -1,20 +1,190 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:http/testing.dart';
 
+import 'package:production_capture/data/local_database.dart';
+import 'package:production_capture/data/local_store.dart';
+import 'package:production_capture/logic/numbers.dart';
+import 'package:production_capture/logic/sap_memory.dart';
 import 'package:production_capture/main.dart';
+import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
+import 'package:production_capture/models/shift_run.dart';
 import 'package:production_capture/services/shift_service.dart';
+import 'package:production_capture/services/sync_service.dart';
+import 'package:production_capture/services/tablet_service.dart';
+import 'package:production_capture/sync/http_api.dart';
+import 'package:production_capture/sync/network_monitor.dart';
+import 'package:production_capture/sync/production_api.dart';
+import 'package:production_capture/sync/simulated_api.dart';
 import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/toast.dart';
 
+import 'fake_platform.dart';
+
 Json readDemo(String name) => jsonDecode(File('assets/demo/$name.json').readAsStringSync()) as Json;
 
-ShiftService demoShift() => ShiftService()..loadFrom(readDemo('configuration'), readDemo('shift'));
+/// Hora de la tableta en las pruebas; avanza solo cuando la prueba lo pide.
+class TestClock {
+  DateTime now = DateTime(2026, 12, 18, 11, 24);
+  DateTime call() => now;
+}
+
+class FakeNetwork implements NetworkMonitor {
+  bool up = true;
+  final _changes = StreamController<bool>.broadcast();
+
+  @override
+  Future<bool> isUp() async => up;
+  @override
+  Stream<bool> get changes => _changes.stream;
+
+  void set(bool value) {
+    up = value;
+    _changes.add(value);
+  }
+}
+
+class MemorySecrets implements SecretStore {
+  String value = '';
+  @override
+  Future<String> read() async => value;
+  @override
+  Future<void> write(String v) async => value = v;
+}
+
+/// Una tableta de prueba: la base, el servidor simulado y la red sobreviven a
+/// [restart], como si se apagara y se volviera a prender.
+class TestTablet {
+  TestTablet({this.platform}) : db = LocalDatabase(NativeDatabase.memory());
+
+  /// Una plataforma como la de la guía; null usa el servidor simulado.
+  final FakePlatform? platform;
+
+  final LocalDatabase db;
+  final clock = TestClock();
+  final network = FakeNetwork();
+  final secrets = MemorySecrets();
+
+  /// La configuración que entrega el servidor; una prueba la puede cambiar.
+  Json configuration = readDemo('configuration');
+  late final api = SimulatedApi(
+    read: (name) async => name == 'configuration' ? configuration : readDemo(name),
+    delay: Duration.zero,
+  );
+
+  late LocalStore store;
+  late ShiftService shift;
+  late TabletService tablet;
+  late SyncService sync;
+
+  Future<void> start() async {
+    store = LocalStore(db);
+    shift = await ShiftService(store, clock: clock.call, matchPayroll: _match).load();
+    shift.sampleLabel = RollLabel.fromJson(readDemo('sample_label'));
+    tablet = await TabletService(
+      store,
+      secrets: secrets,
+      simulated: api,
+      connect: platform == null
+          ? HttpApi.new
+          : (server, key) => HttpApi(server, key, client: MockClient(platform!.handle)),
+    ).load();
+    sync = await SyncService(shift, tablet, network).load();
+  }
+
+  /// Sin calcular la huella, que en las pruebas de pantalla solo las haría lentas.
+  static Future<AppUser?> _match(String payroll, List<AppUser> users) async {
+    const names = {'20481': 'Ana Torres', '20517': 'Raúl Méndez'};
+    return users.where((u) => u.name == names[payroll]).firstOrNull;
+  }
+
+  /// Vuelve a leer todo de la base, sin nada de lo que había en memoria.
+  Future<void> restart() async {
+    await store.writes.flush();
+    await start();
+  }
+
+  /// Configurada, con usuarios y Ana en la tableta.
+  Future<void> prepare({bool sampleShift = true}) async {
+    await start();
+    await tablet.save(
+        name: 'Corte 1', server: platform == null ? simulatedServer : 'plataforma.ejemplo', key: FakePlatform.key);
+    await sync.sync();
+    if (sampleShift && platform == null) await _seed();
+    await restart();
+    shift.signIn((await _match('20481', await store.users()))!);
+  }
+
+  /// El turno de ejemplo del prototipo: 18 de diciembre, 11:24.
+  Future<void> _seed() async {
+    final fixture = jsonDecode(File('test/fixtures/shift.json').readAsStringSync()) as Json;
+    final c = shift.configuration, day = clock.now;
+    for (final MapEntry(key: center, value: formats) in (fixture['records'] as Json).entries) {
+      for (final MapEntry(key: formatId, value: list) in (formats as Json).entries) {
+        final f = c.formats.firstWhere((f) => f.id == formatId);
+        final run = ShiftRun(
+          id: newId(),
+          workCenterId: center,
+          formatId: formatId,
+          shiftId: '1',
+          date: DateTime(day.year, day.month, day.day),
+          configurationVersion: c.version,
+          startedAt: DateTime(day.year, day.month, day.day, 6),
+        );
+        store.startRun(run);
+        for (final r in (list as List).cast<Json>()) {
+          final minutes = parseTime(r['time'] as String)!;
+          final at = DateTime(day.year, day.month, day.day, 0, minutes);
+          final equipment =
+              f.equipment.isNotEmpty ? f.equipment : c.workCenters.firstWhere((x) => x.id == center).equipment;
+          final id = newId();
+          api.records[id] = {}; // ya se había enviado
+          store.saveRecord(
+            run.id,
+            CaptureRecord.fromJson({
+              ...r,
+              'id': id,
+              'created_at': at.toIso8601String(),
+              'updated_at': at.toIso8601String(),
+              'equipment': equipment.first,
+              'group': c.groups.first,
+            }),
+            correction: false,
+          );
+        }
+      }
+    }
+    for (final s in (fixture['specifications'] as List).cast<Json>()) {
+      store.rememberSpecification(SapSpecification.fromJson(s));
+    }
+  }
+}
+
+Future<TestTablet> demoTablet({bool sampleShift = true}) async {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true; // cada prueba usa la suya
+  final t = TestTablet();
+  await t.prepare(sampleShift: sampleShift);
+  return t;
+}
+
+/// Una tableta conectada a [platform], con Ana dentro.
+Future<TestTablet> platformTablet(FakePlatform platform) async {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  final t = TestTablet(platform: platform);
+  await t.prepare();
+  return t;
+}
+
+Future<ShiftService> demoShift() async => (await demoTablet()).shift;
 
 CaptureFormat formatOf(ShiftService s, String id) => s.configuration.formats.firstWhere((f) => f.id == id);
 
@@ -29,16 +199,21 @@ Future<void> loadFonts() async {
 }
 
 /// Abre la app a 1280 x 800, el tamaño del artboard.
-Future<ShiftService> pumpApp(WidgetTester tester, {Size size = const Size(1280, 800)}) async {
+Future<ShiftService> pumpApp(WidgetTester tester, {Size size = const Size(1280, 800), TestTablet? on}) async {
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final shift = Get.put(demoShift());
-  Get.put(ToastService());
+  final t = on ?? (await tester.runAsync(demoTablet))!;
+  Get
+    ..put(t.store)
+    ..put(t.shift)
+    ..put(t.tablet)
+    ..put(t.sync)
+    ..put(ToastService());
   await tester.pumpWidget(const ProductionCaptureApp());
   await settle(tester);
-  return shift;
+  return t.shift;
 }
 
 /// El cursor del teclado parpadea sin fin: no se puede usar pumpAndSettle.
@@ -64,6 +239,15 @@ Future<void> type(WidgetTester tester, String keys) async {
   for (final k in keys.split('')) {
     await tapKey(tester, 'key-${k.toLowerCase()}');
   }
+}
+
+/// Teclea la nómina en la pantalla de ingreso y toca Entrar.
+Future<void> logIn(WidgetTester tester, String payroll) async {
+  for (final d in payroll.split('')) {
+    await tapKey(tester, 'login-$d');
+  }
+  await tapKey(tester, 'login-enter');
+  await settle(tester);
 }
 
 /// Inicio, confirmar persona y captura.

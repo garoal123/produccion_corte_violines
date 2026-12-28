@@ -1,50 +1,52 @@
 import 'dart:convert';
 
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:get/get.dart';
 
+import 'package:production_capture/data/local_store.dart';
+import 'package:production_capture/logic/auto_values.dart';
+import 'package:production_capture/logic/dates.dart';
 import 'package:production_capture/logic/format_link.dart';
 import 'package:production_capture/logic/inspection_schedule.dart';
-import 'package:production_capture/logic/numbers.dart';
+import 'package:production_capture/logic/order_memory.dart';
+import 'package:production_capture/logic/payroll_hash.dart';
+import 'package:production_capture/logic/record_body.dart';
 import 'package:production_capture/logic/record_checker.dart';
 import 'package:production_capture/logic/sap_memory.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
-
-class AppUser {
-  const AppUser({required this.payroll, required this.name, required this.role, required this.group});
-
-  /// Solo para comparar lo tecleado en modo de ejemplo. No se muestra.
-  final String payroll;
-  final String name;
-  final String role;
-
-  /// Grupo en el que trabaja; se propone en cada registro.
-  final String group;
-
-  String get firstName => name.split(' ').first;
-  String get initials => name.split(' ').take(2).map((p) => p[0]).join().toUpperCase();
-}
+import 'package:production_capture/models/shift_run.dart';
+import 'package:production_capture/sync/home_adapter.dart' show formatKey;
+import 'package:production_capture/sync/production_api.dart' show HomeData;
 
 /// El turno en la tableta: configuración, persona que captura, registros
 /// guardados, registros a medias y formatos ya terminados.
 ///
-/// Todo vive en memoria y arranca con los datos de `assets/demo/`. El back está
-/// pendiente: al conectar la API se cambian [load], [validPayroll] y
-/// [finishShift]; las pantallas no cambian.
+/// Las pantallas leen de memoria y cada cambio pasa al momento a la base local
+/// ([LocalStore]). Aquí no se usa la red: de eso se encarga `SyncService`.
 class ShiftService extends GetxService {
-  late final Configuration configuration;
-  late final List<AppUser> _users;
-  late final String plant;
+  ShiftService(this.store, {DateTime Function()? clock, this.matchPayroll = findByPayroll})
+      : _clock = clock ?? DateTime.now;
+
+  final LocalStore store;
+  final DateTime Function() _clock;
+
+  /// Busca a la persona de una nómina entre las autorizadas.
+  final Future<AppUser?> Function(String payroll, List<AppUser> users) matchPayroll;
+
+  /// Todas las versiones que siguen en la tableta. La vigente es
+  /// [configuration]; un turno iniciado usa la suya.
+  final Map<String, Configuration> _configurations = {};
+  Configuration? _current;
+  List<AppUser> _users = const [];
 
   /// Códigos SAP y lo último capturado con cada uno.
-  late final SapMemory sap;
+  late SapMemory sap;
+
+  /// Órdenes ya capturadas en la tableta.
+  late OrderMemory orders;
 
   /// Etiqueta de ejemplo: la lectura con la cámara está pendiente.
-  late final RollLabel sampleLabel;
-
-  /// Reloj de ejemplo. Avanza 4 minutos con cada registro nuevo.
-  late DateTime _now;
+  late RollLabel sampleLabel;
 
   final user = Rxn<AppUser>();
   final workCenterId = ''.obs;
@@ -53,101 +55,465 @@ class ShiftService extends GetxService {
   /// Cambia cada vez que se guarda, se corrige o se termina algo.
   final revision = 0.obs;
 
-  final Map<String, List<CaptureRecord>> _records = {};
-  final Map<String, CaptureRecord> _drafts = {};
-  final Set<String> _closed = {};
+  /// Cambia cuando hay algo nuevo por enviar.
+  final queued = 0.obs;
+
+  /// Lo que comparten las tabletas: secciones semanales y registros de formatos
+  /// vinculados.
+  List<Json> _weekly = const [], _linked = const [];
+
+  /// Turnos de la última semana y los que siguen abiertos.
+  final List<ShiftRun> _runs = [];
 
   /// Formato abierto en la pantalla de captura.
   CaptureFormat? openFormat;
 
+  /// «centro:formato» que estaba abierto cuando se cerró la app.
+  String? _interrupted;
+
+  // ---- carga ----
+
+  /// Lee la base local. Sin configuración todavía, [isReady] queda en false.
   Future<ShiftService> load() async {
-    Future<Json> read(String name) async => jsonDecode(await rootBundle.loadString('assets/demo/$name.json')) as Json;
-    loadFrom(await read('configuration'), await read('shift'));
+    final prefs = await store.preferences();
+    _configurations
+      ..clear()
+      ..addAll(await store.configurations());
+    _current = _configurations[prefs[Pref.configurationVersion]];
+    _users = await store.users();
+    _specifications = await store.specifications();
+    _learned = await store.learnedCodes();
+    _readShared(prefs[Pref.shared]);
+    orders = OrderMemory(await store.orders(), (o) => store.rememberOrder(o, now));
+    _runs
+      ..clear()
+      ..addAll(await store.runs(since: now.subtract(const Duration(days: 8))));
+    // Se abrieron y la app se cerró antes de capturar algo.
+    for (final r in _runs.where((r) => !r.isFinished && r.isEmpty).toList()) {
+      _discard(r);
+    }
+    for (final r in _runs) {
+      _sort(r);
+    }
+    _interrupted = prefs[Pref.openCapture];
+    _useCurrent();
+    final center = prefs[Pref.workCenter];
+    if (_current?.workCenters.any((c) => c.id == center) ?? false) workCenterId.value = center!;
+    keyboardOnLeft.value = switch (prefs[Pref.keyboardSide]) {
+      null => _current?.settings.keyboardOnLeft ?? true,
+      final side => side != 'right',
+    };
     return this;
   }
 
-  void loadFrom(Json configurationJson, Json shiftJson) {
-    configuration = Configuration.fromJson(configurationJson);
-    plant = shiftJson['plant'] as String;
-    _now = DateTime.parse(shiftJson['now'] as String);
-    _users = [
-      for (final u in (shiftJson['users'] as List).cast<Json>())
-        AppUser(
-          payroll: u['payroll'] as String,
-          name: u['name'] as String,
-          role: u['role'] as String,
-          group: u['group'] as String,
-        ),
-    ];
-    sap = SapMemory(configuration.sapCodes, [
-      for (final s in (shiftJson['specifications'] as List).cast<Json>()) SapSpecification.fromJson(s),
-    ]);
-    sampleLabel = RollLabel.fromJson(shiftJson['sample_label'] as Json);
-    user.value = _users.first;
-    workCenterId.value = configuration.workCenters.first.id;
-    keyboardOnLeft.value = configuration.settings.keyboardOnLeft;
-    (shiftJson['records'] as Json).forEach((center, formats) {
-      (formats as Json).forEach((formatId, list) {
-        final format = configuration.formats.firstWhere((f) => f.id == formatId);
-        _records['$center:$formatId'] = [
-          for (final r in (list as List).cast<Json>())
-            CaptureRecord.fromJson(r)
-              ..equipment = equipmentFor(format, center).first
-              ..group = configuration.groups.first,
-        ];
-      });
-    });
+  List<SapSpecification> _specifications = [];
+  List<SapCode> _learned = [];
+
+  void _useCurrent() {
+    final c = _current;
+    sap = SapMemory(
+      [
+        ...?c?.sapCodes,
+        for (final l in _learned) if (!(c?.sapCodes.any((x) => x.code == l.code) ?? false)) l,
+      ],
+      _specifications,
+      onLearn: (code) {
+        _learned = [..._learned.where((l) => l.code != code.code), code];
+        store.learnCode(code);
+      },
+      onRemember: store.rememberSpecification,
+    );
+    if (c != null && !c.workCenters.any((x) => x.id == workCenterId.value)) workCenterId.value = c.workCenters.first.id;
   }
 
-  // ---- turno ----
-  DateTime get now => _now;
-
-  Shift get shift {
-    final m = _now.hour * 60 + _now.minute;
-    return configuration.shifts.firstWhere((s) {
-      final a = parseTime(s.start)!, b = parseTime(s.end)!;
-      return a < b ? m >= a && m < b : m >= a || m < b;
-    }, orElse: () => configuration.shifts.first);
+  void _readShared(String? text) {
+    final shared = text == null ? const <String, dynamic>{} : jsonDecode(text) as Json;
+    _weekly = (shared['weekly'] as List? ?? const []).cast();
+    _linked = (shared['linked'] as List? ?? const []).cast();
   }
+
+  /// Guarda lo que trajo `home/` de las demás tabletas. false si algo no se
+  /// pudo aplicar todavía, porque ese turno está abierto en la pantalla.
+  Future<bool> applyShared(HomeData home) async {
+    final shared = jsonEncode({'weekly': home.weeklyCaptures, 'linked': home.linkedCaptures});
+    await store.writePreference(Pref.shared, shared);
+    _readShared(shared);
+    // Lo que falta por enviar es más nuevo que lo que sabe la plataforma.
+    final unsent = await store.queuedRecordIds();
+    if (unsent.isEmpty) _applyItemSpecs(home.itemSpecs);
+    var complete = unsent.isEmpty;
+    for (final r in home.runs) {
+      if (!await _applyRun(r, unsent)) complete = false;
+    }
+    revision.value++;
+    return complete;
+  }
+
+  void _applyItemSpecs(List<Json> specs) {
+    for (final s in specs) {
+      final at = DateTime.parse(s['captured_at'] as String).toLocal();
+      for (final f in configuration.formats.where((f) => f.remoteId == s['format'])) {
+        sap.receive(SapSpecification(
+          formatId: f.id,
+          sapCode: s['code'] as String,
+          values: {for (final e in (s['values'] as Json).entries) e.key: '${e.value}'},
+          capturedOn: '${shortDate(at)} ${at.year}',
+        ));
+      }
+    }
+  }
+
+  /// Un turno de la plataforma. Si es de otra tableta, sigue abierto y es de
+  /// este turno, se puede continuar aquí. Si ya estaba aquí, se completa con lo
+  /// que capturaron las demás.
+  Future<bool> _applyRun(Json j, Set<String> unsent) async {
+    final id = j['client_id'] as String, center = j['center'] as String, open = j['status'] == 'abierta';
+    final records = (j['records'] as List?)?.cast<Json>() ?? const <Json>[];
+    var run = _runs.where((r) => r.id == id).firstOrNull;
+    if (run == null) {
+      final p = _present;
+      final format = configuration.formats.where((f) => f.id == formatKey(j['format'], center)).firstOrNull;
+      if (!open || format == null || records.isEmpty) return true;
+      if (j['shift'] != p.shift.id || j['shift_date'] != dayKey(p.date)) return true;
+      final own = _runs.where((r) => r.workCenterId == center && r.formatId == format.id);
+      if (own.any((r) => _isOpen(r) || (r.shiftId == p.shift.id && r.dateKey == dayKey(p.date)))) return true;
+      run = ShiftRun(
+        id: id,
+        workCenterId: center,
+        formatId: format.id,
+        shiftId: p.shift.id,
+        date: p.date,
+        configurationVersion: configuration.version,
+        startedAt: DateTime.parse(records.first['captured_at'] as String).toLocal(),
+        adopted: true,
+      );
+    } else if (openFormat != null && run.formatId == openFormat!.id && run.workCenterId == workCenterId.value) {
+      return false;
+    }
+    final decoder = _bodyOf(run), changed = <CaptureRecord>[];
+    for (final json in records) {
+      final r = decoder.decode(json);
+      final known = run.records.indexWhere((x) => x.id == r.id);
+      if (unsent.contains(r.id)) continue;
+      if (known >= 0) {
+        // Lo que se corrigió aquí ya está igual allá.
+        if (json['corrected_at'] == null || !r.updatedAt!.isAfter(run.records[known].updatedAt!)) continue;
+        if (run.correction?.record.id == r.id) continue;
+      }
+      changed.add(r);
+    }
+    final hadFolio = run.folio;
+    run.folio = j['folio'] as String? ?? run.folio;
+    var closed = false;
+    if (!open && !run.isFinished && run.draft == null && run.correction == null) {
+      final last = j['last_record_at'] as String?;
+      run
+        ..finishedAt = last == null ? now : DateTime.parse(last).toLocal()
+        ..closedAt = now;
+      closed = true;
+    }
+    if (changed.isEmpty && !closed && hadFolio == run.folio) return true;
+    await store.mergeRun(run, changed);
+    for (final r in changed) {
+      run.records
+        ..removeWhere((x) => x.id == r.id)
+        ..add(r);
+    }
+    if (!_runs.contains(run)) _runs.add(run);
+    _sort(run);
+    return true;
+  }
+
+  /// Vacía la tableta de lo que era de otro servidor.
+  Future<void> clearServerData() async {
+    signOut();
+    await store.clearServerData();
+    workCenterId.value = '';
+    await load();
+  }
+
+  /// Ya se descargó lo indispensable para capturar.
+  bool get isReady => _current != null && _users.isNotEmpty;
+
+  /// La configuración vigente: la que usan los turnos que empiecen ahora.
+  Configuration get configuration => _current!;
+  String? get configurationVersion => _current?.version;
+  String get plant => configuration.plant;
+
+  /// Guarda una configuración nueva. Los turnos ya iniciados siguen con la suya.
+  Future<void> applyConfiguration(Json json) async {
+    final c = Configuration.fromJson(json); // si viene mal, no se toca nada
+    await store.saveConfiguration(c.version, json, now);
+    // Un turno abierto conserva el objeto con el que está trabajando.
+    _current = _configurations[c.version] ??= c;
+    _useCurrent();
+    revision.value++;
+  }
+
+  Future<void> applyUsers(List<AppUser> users) async {
+    await store.replaceUsers(users);
+    _users = users;
+  }
+
+  // ---- reloj y turno ----
+  DateTime get now => _clock();
+  ({Shift shift, DateTime date}) get _present => shiftAt(configuration.shifts, now);
+
+  /// El turno que corre ahora.
+  Shift get shift => _present.shift;
 
   WorkCenter get workCenter => configuration.workCenters.firstWhere((c) => c.id == workCenterId.value);
-  List<CaptureFormat> get formats => configuration.activeFormats(workCenterId.value);
 
-  List<String> equipmentFor(CaptureFormat f, [String? centerId]) => f.equipment.isNotEmpty
-      ? f.equipment
-      : configuration.workCenters.firstWhere((c) => c.id == (centerId ?? workCenterId.value)).equipment;
+  void selectWorkCenter(String id) {
+    workCenterId.value = id;
+    store.setPreference(Pref.workCenter, id);
+  }
+
+  void setKeyboardOnLeft(bool left) {
+    keyboardOnLeft.value = left;
+    store.setPreference(Pref.keyboardSide, left ? 'left' : 'right');
+  }
+
+  /// Los formatos activos del centro. Uno con turno abierto sale con la versión
+  /// con la que empezó, aunque la vigente ya lo haya cambiado o quitado.
+  List<CaptureFormat> get formats {
+    final list = [for (final f in configuration.activeFormats(workCenterId.value)) _formatInUse(f)];
+    for (final r in _runs) {
+      if (r.workCenterId == workCenterId.value && _isOpen(r) && !list.any((f) => f.id == r.formatId)) {
+        list.add(_formatOf(r));
+      }
+    }
+    return list;
+  }
+
+  CaptureFormat _formatInUse(CaptureFormat f) => switch (runOf(f)) { null => f, final r => _formatOf(r) };
+  CaptureFormat _formatOf(ShiftRun r) =>
+      _configurations[r.configurationVersion]!.formats.firstWhere((f) => f.id == r.formatId);
+
+  /// La configuración de la que salió [f].
+  Configuration configurationOf(CaptureFormat f) =>
+      _configurations.values.firstWhere((c) => c.formats.contains(f), orElse: () => configuration);
+
+  WorkCenter _centerOf(CaptureFormat f, String id) =>
+      configurationOf(f).workCenters.firstWhere((c) => c.id == id);
+
+  List<String> equipmentFor(CaptureFormat f) =>
+      f.equipment.isNotEmpty ? f.equipment : _centerOf(f, workCenterId.value).equipment;
 
   String codeOf(CaptureFormat f) => f.codes[workCenterId.value] ?? '';
+
+  // ---- turnos por formato ----
+
+  /// El que dejó abierto otra tableta solo cuenta durante su turno.
+  bool _isOpen(ShiftRun r) {
+    if (r.isFinished) return false;
+    final p = _present;
+    return !r.adopted || (r.shiftId == p.shift.id && r.dateKey == dayKey(p.date));
+  }
+
+  /// El turno del formato: el que sigue abierto, aunque sea de un turno
+  /// anterior, o el de ahora si ya se terminó.
+  ShiftRun? runOf(CaptureFormat f) {
+    final own = _runs.where((r) => r.workCenterId == workCenterId.value && r.formatId == f.id);
+    final open = own.where(_isOpen).firstOrNull;
+    if (open != null) return open;
+    final p = _present;
+    return own.where((r) => r.shiftId == p.shift.id && r.dateKey == dayKey(p.date)).firstOrNull;
+  }
+
+  Shift shiftOf(CaptureFormat f) {
+    final r = runOf(f);
+    if (r == null) return shiftAt(configurationOf(f).shifts, now).shift;
+    return _configurations[r.configurationVersion]!.shifts.firstWhere((s) => s.id == r.shiftId);
+  }
+
+  DateTime dateOf(CaptureFormat f) => runOf(f)?.date ?? shiftAt(configurationOf(f).shifts, now).date;
+
+  /// Quedó sin terminar de un turno anterior.
+  bool isOverdue(CaptureFormat f) {
+    final r = runOf(f), p = _present;
+    return r != null && !r.isFinished && !(r.shiftId == p.shift.id && r.dateKey == dayKey(p.date));
+  }
+
+  /// Abre la captura de un formato; si no tiene turno, lo empieza con la
+  /// configuración vigente.
+  void openCapture(CaptureFormat f) {
+    var run = runOf(f);
+    if (run == null) {
+      final p = _present;
+      run = ShiftRun(
+        id: newId(),
+        workCenterId: workCenterId.value,
+        formatId: f.id,
+        shiftId: p.shift.id,
+        date: p.date,
+        configurationVersion: configuration.version,
+        startedAt: now,
+      );
+      _runs.add(run);
+      store.startRun(run);
+    }
+    openFormat = _formatOf(run);
+    store.setPreference(Pref.openCapture, '${workCenterId.value}:${f.id}');
+  }
+
+  /// Sale de la captura. Un turno sin nada capturado no cuenta como iniciado.
+  void closeCapture(CaptureFormat f) {
+    final run = runOf(f);
+    if (run != null && !run.isFinished && run.isEmpty && run.folio == null) _discard(run);
+    openFormat = null;
+    store.setPreference(Pref.openCapture, null);
+    revision.value++;
+  }
+
+  void _discard(ShiftRun run) {
+    _runs.remove(run);
+    store.discardRun(run.id);
+  }
+
+  /// El formato que se estaba capturando cuando la app se cerró, una sola vez.
+  CaptureFormat? takeInterrupted() {
+    final parts = _interrupted?.split(':');
+    _interrupted = null;
+    if (parts == null) return null;
+    store.setPreference(Pref.openCapture, null);
+    final run = _runs
+        .where((r) => !r.isFinished && r.workCenterId == parts.first && r.formatId == parts.last)
+        .firstOrNull;
+    if (run == null || !configuration.workCenters.any((c) => c.id == run.workCenterId)) return null;
+    workCenterId.value = run.workCenterId;
+    return _formatOf(run);
+  }
 
   // ---- personas ----
 
   /// La persona con esa nómina, o null. Lo tecleado no se guarda.
-  AppUser? validPayroll(String payroll) => _users.where((u) => u.payroll == payroll).firstOrNull;
+  Future<AppUser?> userByPayroll(String payroll) => matchPayroll(payroll, _users);
+
+  /// Quien está en la tableta puede seguir capturando.
+  bool get userAuthorized => _users.any((u) => u.id == user.value?.id);
+
+  List<AppUser> get authorizedUsers => _users;
+
+  /// La sesión vive solo mientras la app está abierta: la tableta se comparte.
+  void signIn(AppUser u) => user.value = u;
+  void signOut() => user.value = null;
 
   // ---- registros ----
-  String _key(CaptureFormat f) => '${workCenterId.value}:${f.id}';
+  List<CaptureRecord> recordsOf(CaptureFormat f) => runOf(f)?.records ?? const [];
+  bool isFinished(CaptureFormat f) => runOf(f)?.isFinished ?? false;
 
-  List<CaptureRecord> recordsOf(CaptureFormat f) => _records[_key(f)] ??= [];
-  bool isFinished(CaptureFormat f) => _closed.contains(_key(f));
+  /// Registros de un formato en cualquier centro, del último día. Un kit que
+  /// se entregó al final de un turno se recibe en el siguiente.
+  List<CaptureRecord> _recent(CaptureFormat f, {String? center}) {
+    final from = now.subtract(const Duration(days: 1));
+    return [
+      for (final r in _runs)
+        if (r.formatId == f.id && (center == null || r.workCenterId == center) && r.startedAt.isAfter(from)) ...r.records,
+    ];
+  }
 
   /// Toma los datos del formato vinculado, aunque sea de otro centro.
   bool fillLinked(CaptureFormat f, CaptureRecord record) {
-    final other = configuration.formats.where((x) => x.id == f.link?.formatId && x.active).firstOrNull;
+    final other = configurationOf(f).formats.where((x) => x.id == f.link?.formatId && x.active).firstOrNull;
     if (other == null) return false;
-    return fillFromLink(f, record, recordsOf(f), other, [
-      for (final center in other.codes.keys) ...?_records['$center:${other.id}'],
-    ]);
+    final own = {...recordsOf(f), ..._recent(f, center: workCenterId.value)};
+    return fillFromLink(f, record, own.toList(), other, [..._recent(other), ..._linkedFrom(other)]);
   }
 
-  /// Registro nuevo que quedó a medias al salir de la captura.
-  CaptureRecord? draftOf(CaptureFormat f) => _drafts[_key(f)];
-  void keepDraft(CaptureFormat f, CaptureRecord? r) => r == null ? _drafts.remove(_key(f)) : _drafts[_key(f)] = r;
+  /// Lo que otras tabletas capturaron en un formato vinculado.
+  List<CaptureRecord> _linkedFrom(CaptureFormat other) {
+    final from = now.subtract(const Duration(days: 1)), decoder = _bodyFor(other);
+    return [
+      for (final j in _linked)
+        if (j['format'] == other.remoteId)
+          if (decoder.decode(j) case final r when r.createdAt!.isAfter(from)) r,
+    ];
+  }
+
+  /// Registro nuevo que quedó a medias.
+  CaptureDraft? draftOf(CaptureFormat f) => runOf(f)?.draft;
+
+  /// Corrección que quedó a medias.
+  CaptureDraft? correctionOf(CaptureFormat f) => runOf(f)?.correction;
+
+  void keepDraft(CaptureFormat f, CaptureDraft? draft) => _keep(f, draft, correction: false);
+  void keepCorrection(CaptureFormat f, CaptureDraft? draft) => _keep(f, draft, correction: true);
+
+  void _keep(CaptureFormat f, CaptureDraft? draft, {required bool correction}) {
+    final run = runOf(f);
+    if (run == null || run.isFinished) return;
+    if (draft == null && (correction ? run.correction : run.draft) == null) return;
+    correction ? run.correction = draft : run.draft = draft;
+    store.saveDraft(run.id, draft, correction: correction, at: now);
+  }
 
   RecordChecker checkerFor(CaptureFormat f) => RecordChecker(
         format: f,
-        configuration: configuration,
-        schedule: f.isInspection ? InspectionSchedule(f, shift) : null,
+        configuration: configurationOf(f),
+        schedule: f.isInspection
+            ? InspectionSchedule(f, shiftOf(f), earlierThisWeek: _earlierThisWeek(f), weekly: _weeklyCaptures(f))
+            : null,
       );
+
+  AutoValues autoValuesFor(CaptureFormat f) => AutoValues(
+        format: f,
+        shift: shiftOf(f),
+        date: dateOf(f),
+        workCenter: _centerOf(f, workCenterId.value).name,
+      );
+
+  /// Lee y arma los registros de un turno, aunque no sea del centro elegido.
+  RecordBody _bodyOf(ShiftRun run) {
+    final f = _formatOf(run), c = _configurations[run.configurationVersion]!;
+    final shift = c.shifts.firstWhere((s) => s.id == run.shiftId, orElse: () => c.shifts.first);
+    return RecordBody(
+      RecordChecker(format: f, configuration: c, schedule: f.isInspection ? InspectionSchedule(f, shift) : null),
+      AutoValues(
+        format: f,
+        shift: shift,
+        date: run.date,
+        workCenter: c.workCenters.firstWhere((x) => x.id == run.workCenterId).name,
+      ),
+      run,
+    );
+  }
+
+  RecordBody _bodyFor(CaptureFormat f) => _bodyOf(ShiftRun(
+        id: '',
+        workCenterId: f.codes.keys.first,
+        formatId: f.id,
+        shiftId: _present.shift.id,
+        date: _present.date,
+        configurationVersion: configurationOf(f).version,
+        startedAt: now,
+      ));
+
+  List<WeeklyCapture> _weeklyCaptures(CaptureFormat f) {
+    if (!f.sections.any((s) => s.oncePer == OncePer.week)) return const [];
+    final date = dateOf(f), monday = mondayOf(date);
+    return [
+      for (final w in _weekly)
+        if (w['center'] == workCenterId.value)
+          if (DateTime.parse(w['date'] as String) case final d when !d.isBefore(monday) && !d.isAfter(date))
+            WeeklyCapture(
+              section: w['section'] as String,
+              equipment: w['equipment'] as String? ?? '',
+              date: d,
+              by: w['captured_by'] as String? ?? '',
+            ),
+    ];
+  }
+
+  List<CaptureRecord> _earlierThisWeek(CaptureFormat f) {
+    if (!f.sections.any((s) => s.oncePer == OncePer.week)) return const [];
+    final date = dateOf(f), monday = mondayOf(date), current = runOf(f);
+    return [
+      for (final r in _runs)
+        if (r != current && r.workCenterId == workCenterId.value && r.formatId == f.id)
+          if (!r.date.isBefore(monday) && !r.date.isAfter(date)) ...r.records,
+    ];
+  }
 
   int alertsOf(CaptureFormat f) {
     final saved = recordsOf(f), checker = checkerFor(f);
@@ -155,53 +521,137 @@ class ShiftService extends GetxService {
   }
 
   /// Guarda un registro nuevo ([replaces] null) o corrige uno del turno.
-  void save(CaptureFormat f, CaptureRecord record, {CaptureRecord? replaces, InspectionSchedule? schedule}) {
-    final list = recordsOf(f);
-    record.dirty = false;
-    if (replaces != null) {
+  void save(CaptureFormat f, CaptureRecord record, {CaptureRecord? replaces}) {
+    final run = runOf(f)!, list = run.records, correction = replaces != null;
+    record
+      ..dirty = false
+      ..updatedAt = now;
+    final bodies = RecordBody(checkerFor(f), autoValuesFor(f), run);
+    // Lo que se llena una vez por turno o por orden va copiado en los registros
+    // que siguen: al corregirlo, esos se mandan otra vez.
+    Map<String, String> others() => {
+          for (final r in list)
+            if (r.id != record.id && r.capturedByHash.isNotEmpty && r.createdAt!.isAfter(record.createdAt!))
+              r.id: jsonEncode(bodies.encode(r, list, userHash: _hashOf(r))),
+        };
+    var before = const <String, String>{};
+    if (correction) {
+      before = others();
       list[list.indexOf(replaces)] = record;
+      run.correction = null;
     } else {
       record
-        ..time = clockText(_now.hour * 60 + _now.minute)
-        ..capturedBy = user.value?.name ?? '';
+        ..createdAt = now
+        ..time = clockOf(now)
+        ..capturedBy = user.value?.name ?? ''
+        ..capturedById = user.value?.id ?? ''
+        ..capturedByHash = user.value?.userHash ?? '';
       list.add(record);
-      sap.remember(f, record, '${shortDate(_now)} ${_now.year}');
-      _now = _now.add(const Duration(minutes: 4));
-      keepDraft(f, null);
+      run.draft = null;
     }
-    if (schedule != null && schedule.slots.isNotEmpty) list.sort((a, b) => schedule.position(a.slot).compareTo(schedule.position(b.slot)));
+    run.adopted = false;
+    store.saveRecord(run.id, record,
+        correction: correction, body: bodies.encode(record, list, userHash: _hashOf(record)));
+    if (before.isNotEmpty) {
+      others().forEach((id, body) {
+        if (body != before[id]) store.resendRecord(run.id, id, jsonDecode(body) as Json, now);
+      });
+    }
+    _remember(f, record, list);
+    _sort(run);
     revision.value++;
+    queued.value++;
   }
 
-  /// Termina el turno del formato en esta tableta. Pendiente: enviarlo a la
-  /// plataforma con estado «Cerrado».
-  void finishShift(CaptureFormat f) {
-    _closed.add(_key(f));
-    keepDraft(f, null);
-    revision.value++;
+  /// La huella con la que se envía un registro. Si quien lo capturó ya no está
+  /// autorizado, va con la de quien lo corrige.
+  String _hashOf(CaptureRecord r) =>
+      currentHash(r.capturedById) ?? user.value?.userHash ?? r.capturedByHash;
+
+  String? currentHash(String userId) => _users.where((u) => u.id == userId).firstOrNull?.userHash;
+
+  /// Deja para otros turnos lo último capturado con la orden y con el código
+  /// SAP. Una corrección cuenta solo si nadie los ha usado después.
+  void _remember(CaptureFormat f, CaptureRecord record, List<CaptureRecord> saved) {
+    if (checkerFor(f).isIdle(record)) return;
+    bool isLatest(String? field) =>
+        field != null &&
+        !saved.any((r) => r.value(field) == record.value(field) && r.createdAt!.isAfter(record.createdAt!));
+    if (isLatest(f.orderField)) orders.remember(f, record);
+    if (isLatest(f.sapField?.id)) sap.remember(f, record, '${shortDate(now)} ${now.year}');
   }
+
+  /// Las inspecciones van por franja; lo demás, por hora de captura.
+  void _sort(ShiftRun run) {
+    final f = _formatOf(run);
+    if (!f.isInspection) return;
+    final c = _configurations[run.configurationVersion]!;
+    final schedule = InspectionSchedule(f, c.shifts.firstWhere((s) => s.id == run.shiftId));
+    if (schedule.slots.isEmpty) return;
+    run.records.sort((a, b) {
+      final bySlot = schedule.position(a.slot).compareTo(schedule.position(b.slot));
+      return bySlot != 0 ? bySlot : a.createdAt!.compareTo(b.createdAt!);
+    });
+  }
+
+  /// Termina el turno del formato y lo pone en la cola de envío.
+  void finishShift(CaptureFormat f) {
+    final run = runOf(f)!
+      ..finishedAt = now
+      ..finishedBy = user.value?.id
+      ..draft = null
+      ..correction = null;
+    if (run.records.isEmpty) run.closedAt = now;
+    store.finishRun(run);
+    revision.value++;
+    queued.value++;
+  }
+
+  /// Abre otra vez un turno terminado para corregir lo que la plataforma le
+  /// rechazó. Mientras tanto no se cierra allá.
+  Future<void> reopen(String runId) async {
+    final run = _runs.where((r) => r.id == runId).firstOrNull;
+    if (run == null || !run.isFinished || run.closedAt != null) return;
+    run
+      ..finishedAt = null
+      ..finishedBy = null;
+    store.reopenRun(runId);
+    selectWorkCenter(run.workCenterId);
+    revision.value++;
+    await store.writes.flush();
+  }
+
+  /// Anota lo que contestó la plataforma de un turno.
+  void noteSent(String runId, {String? folio, bool closed = false}) {
+    final run = _runs.where((r) => r.id == runId).firstOrNull;
+    if (run == null) return;
+    run.folio = folio ?? run.folio;
+    if (closed) run.closedAt = now;
+  }
+
+  /// Un registro de la tableta, por su id.
+  CaptureRecord? recordById(String id) => _runs.expand((r) => r.records).where((r) => r.id == id).firstOrNull;
 
   // ---- resumen del inicio ----
   int get savedCount => formats.fold(0, (n, f) => n + recordsOf(f).length);
   int get alertCount => formats.fold(0, (n, f) => n + alertsOf(f));
 
-  /// La hora del último registro de la tableta, de cualquier centro.
+  /// El último registro guardado en la tableta, de cualquier centro.
   String get lastSaved {
-    final start = parseTime(shift.start)!;
-    // Desde el inicio del turno, para que 00:30 vaya después de 23:00.
-    int elapsed(String t) => (parseTime(t)! - start) % 1440;
-    final times = [for (final list in _records.values) for (final r in list) r.time]
-      ..sort((a, b) => elapsed(a).compareTo(elapsed(b)));
-    return times.isEmpty ? '—' : times.last;
+    DateTime? last;
+    for (final run in _runs) {
+      for (final r in run.records) {
+        if (last == null || r.createdAt!.isAfter(last)) last = r.createdAt;
+      }
+    }
+    return last == null ? '—' : momentText(last, now);
   }
+
+  String shiftName(String version, String shiftId) =>
+      (_configurations[version] ?? configuration).shifts.where((s) => s.id == shiftId).firstOrNull?.name ?? '';
+
+  /// Nombre de un formato en la versión con la que se capturó.
+  String formatName(String version, String formatId) =>
+      (_configurations[version] ?? configuration).formats.where((f) => f.id == formatId).firstOrNull?.shortName ??
+      formatId;
 }
-
-const _months = [
-  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', //
-  'diciembre',
-];
-const _days = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-
-String longDate(DateTime d) => '${_days[d.weekday - 1]} ${d.day} de ${_months[d.month - 1]} de ${d.year}';
-String shortDate(DateTime d) => '${d.day} ${_months[d.month - 1].substring(0, 3)}';
-String greeting(DateTime d) => d.hour < 12 ? 'Buenos días' : (d.hour < 19 ? 'Buenas tardes' : 'Buenas noches');

@@ -26,6 +26,7 @@ abstract final class AppIcons {
       'M11 10h10M11 15h10M11 20h6',
       1.6,
       box: 32);
+  static const factory = IconShape('M3 20V9l5 3V9l5 3V5h4l1 7h3v8zM7 16h2M12 16h2M17 16h1', 1.8);
   static const next = IconShape('m9 6 6 6-6 6', 2.2);
   static const previous = IconShape('m15 6-6 6 6 6', 2.2);
   static const down = IconShape('M3 8l9 9 9-9', 3.6);
@@ -34,6 +35,7 @@ abstract final class AppIcons {
   static const alert = IconShape('M3.5 12a8.5 8.5 0 1 1 17 0a8.5 8.5 0 1 1-17 0zM12 7.5v5.5M12 15.5v1.8', 2);
   static const clock = IconShape('M3.5 12a8.5 8.5 0 1 1 17 0a8.5 8.5 0 1 1-17 0zM12 7v5l3 2', 1.8);
   static const sync = IconShape('M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4', 1.8);
+  static const upload = IconShape('M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19h14', 1.8);
   static const add = IconShape('M12 5v14M5 12h14', 2.2);
   static const swap = IconShape('M7 7h11l-3-3M17 17H6l3 3', 2);
   static const close = IconShape('M6 6l12 12M18 6 6 18', 2);

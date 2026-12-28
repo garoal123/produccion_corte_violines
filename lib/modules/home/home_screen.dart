@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import 'package:production_capture/data/local_store.dart' show OutboxItem, OutboxStatus;
+import 'package:production_capture/logic/dates.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/modules/home/home_controller.dart';
+import 'package:production_capture/modules/sync/sync_dialog.dart';
 import 'package:production_capture/services/shift_service.dart';
 import 'package:production_capture/theme/app_theme.dart';
 import 'package:production_capture/widgets/app_icon.dart';
@@ -18,11 +21,13 @@ class HomeScreen extends GetView<HomeController> {
   @override
   Widget build(BuildContext context) => Obx(() {
         _shift.revision.value; // se redibuja al guardar o terminar
+        if (!_shift.isReady) return const SizedBox(); // se está cambiando de servidor
         final formats = _shift.formats;
         return Scaffold(
           appBar: TopBar(
             title: 'Producción · ${_shift.workCenter.name}',
-            subtitle: 'Captura por turno · ${_shift.plant}',
+            subtitle: '${controller.tablet.name.value} · ${_shift.plant}'
+                '${controller.tablet.isSimulated ? ' · Servidor simulado' : ''}',
           ),
           body: SafeArea(
             top: false,
@@ -30,6 +35,7 @@ class HomeScreen extends GetView<HomeController> {
               padding: const EdgeInsets.all(32),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 24, children: [
                 _hello(),
+                if (controller.sync.clockProblem.value case final text when text.isNotEmpty) _Notice(text),
                 if (formats.isEmpty) const _NoFormats() else _FormatCards(formats),
                 _summary(),
               ]),
@@ -43,7 +49,7 @@ class HomeScreen extends GetView<HomeController> {
     return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-          Text('${greeting(_shift.now)}, ${_shift.user.value!.firstName}',
+          Text([greeting(_shift.now), ?_shift.user.value?.firstName].join(', '),
               style: appText(30, 38, weight: w700, color: AppColors.navy)),
           Text('${longDate(_shift.now)} · ${s.name} · ${s.start} a ${s.end} · Planta ${_shift.plant}',
               style: appText(16, 24)),
@@ -63,7 +69,7 @@ class HomeScreen extends GetView<HomeController> {
           for (final c in _shift.configuration.workCenters)
             Expanded(
               child: Tappable(
-                onTap: () => _shift.workCenterId.value = c.id,
+                onTap: () => _shift.selectWorkCenter(c.id),
                 selected: c.id == _shift.workCenterId.value,
                 color: c.id == _shift.workCenterId.value ? AppColors.navy : AppColors.card,
                 border: const BorderSide(color: AppColors.navy),
@@ -79,13 +85,41 @@ class HomeScreen extends GetView<HomeController> {
     ]);
   }
 
-  Widget _summary() => AutoGrid(minWidth: 240, gap: 16, children: [
+  /// Cinco datos en una fila a 1280. Los dos últimos abren la sincronización.
+  Widget _summary() => AutoGrid(minWidth: 220, gap: 16, children: [
         _Summary(AppIcons.done.withStroke(1.8), '${_shift.savedCount}', 'Registros guardados'),
         _Summary(AppIcons.alert.withStroke(1.8), '${_shift.alertCount}', 'Con alerta de regla'),
         _Summary(AppIcons.clock, _shift.lastSaved, 'Último registro guardado'),
-        // Dato de ejemplo, como en el prototipo: aún no hay sincronización.
-        _Summary(AppIcons.sync, _shift.shift.start, 'Configuración sincronizada'),
+        _Summary(AppIcons.sync, controller.sync.lastSyncText, 'Última sincronización', onTap: SyncDialog.show),
+        _unsent(),
       ]);
+
+  Widget _unsent() {
+    final sync = controller.sync, rejected = sync.rejected.length;
+    return _Summary(
+      AppIcons.upload,
+      '${sync.unsent}',
+      rejected == 0 ? 'Registros por enviar' : 'Por enviar · $rejected con error',
+      bad: rejected > 0,
+      onTap: SyncDialog.show,
+    );
+  }
+}
+
+/// Algo que hay que arreglar en la tableta, sin detener la captura.
+class _Notice extends StatelessWidget {
+  const _Notice(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        decoration: BoxDecoration(color: AppColors.warningSoft, borderRadius: BorderRadius.circular(12)),
+        child: Row(spacing: 12, children: [
+          const AppIcon(AppIcons.alert, size: 22, color: AppColors.warning),
+          Expanded(child: Text(text, style: appText(15, 22, weight: w600, color: AppColors.navy))),
+        ]),
+      );
 }
 
 class _NoFormats extends StatelessWidget {
@@ -145,7 +179,8 @@ class _FormatCard extends GetView<HomeController> {
     final f = format, shift = controller.shift;
     final full = size == _CardSize.full, short = size == _CardSize.short;
     final saved = shift.recordsOf(f), alerts = shift.alertsOf(f), closed = shift.isFinished(f);
-    final draft = shift.draftOf(f) != null;
+    final draft = shift.draftOf(f) != null || shift.correctionOf(f) != null;
+    final overdue = shift.isOverdue(f);
     final frequency = f.frequency ??
         (f.isInspection ? 'cada ${f.inspection!.intervalMinutes} min' : 'por ${f.noun.singular.toLowerCase()}');
     final gap = short ? 12.0 : 16.0;
@@ -188,23 +223,29 @@ class _FormatCard extends GetView<HomeController> {
           ]),
         ),
         SizedBox(height: gap),
-        // En las tarjetas bajas solo se avisa si quedó algo a medias.
-        if (!short || draft) ...[
+        // En las tarjetas bajas solo se avisa si hay algo pendiente.
+        if (!short || draft || closed || overdue) ...[
           Text(
             closed
-                ? 'Turno terminado'
-                : draft
-                    ? '${f.noun.singular} en captura sin guardar'
-                    : saved.isEmpty
-                        ? 'Turno sin registros'
-                        : 'Último registro ${saved.last.time}',
-            style: appText(14, 24),
+                ? _sent(controller.sync.itemOf(f))
+                : overdue
+                    ? '${shift.shiftOf(f).name} del ${shortDate(shift.dateOf(f))} sin terminar'
+                    : draft
+                        ? '${f.noun.singular} en captura sin guardar'
+                        : saved.isEmpty
+                            ? 'Turno sin registros'
+                            : 'Último registro ${saved.last.time}',
+            style: overdue ? appText(14, 24, weight: w700, color: AppColors.warning) : appText(14, 24),
           ),
           SizedBox(height: gap),
         ],
         const Spacer(),
         AppButton(
-          closed ? 'Turno terminado' : (saved.isEmpty && !draft ? 'Iniciar captura' : 'Continuar captura'),
+          closed
+              ? 'Turno terminado'
+              : overdue
+                  ? 'Continuar ${shift.shiftOf(f).name}'
+                  : (saved.isEmpty && !draft ? 'Iniciar captura' : 'Continuar captura'),
           key: ValueKey('open-${f.id}'),
           height: short ? 48 : 56,
           fontSize: 18,
@@ -216,6 +257,14 @@ class _FormatCard extends GetView<HomeController> {
       ]),
     );
   }
+
+  /// En qué va el envío del turno terminado.
+  static String _sent(OutboxItem? o) => switch (o?.status) {
+        null => 'Turno terminado sin registros',
+        OutboxStatus.confirmed => 'Turno enviado',
+        OutboxStatus.rejected => 'Hay registros por corregir en Sincronización',
+        _ => 'Pendiente de sincronizar',
+      };
 }
 
 class _Stat extends StatelessWidget {
@@ -247,22 +296,36 @@ class _Stat extends StatelessWidget {
 }
 
 class _Summary extends StatelessWidget {
-  const _Summary(this.icon, this.value, this.label);
+  const _Summary(this.icon, this.value, this.label, {this.onTap, this.bad = false});
   final IconShape icon;
   final String value;
   final String label;
+  final bool bad;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        decoration:
-            BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(12), boxShadow: AppShadows.card),
-        child: Row(spacing: 16, children: [
-          AppIcon(icon, size: 28, color: AppColors.navy),
+  Widget build(BuildContext context) => Tappable(
+        onTap: onTap,
+        radius: 12,
+        color: AppColors.card,
+        shadow: AppShadows.card,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: Row(spacing: 12, children: [
+          AppIcon(icon, size: 28, color: bad ? AppColors.error : AppColors.navy),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(value, style: appText(26, 32, weight: w700, color: AppColors.navy)),
-              Text(label, style: appText(13, 24, weight: w600)),
+              SizedBox(
+                height: 32,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(value,
+                      style: appText(26, 32, weight: w700, color: bad ? AppColors.error : AppColors.navy)),
+                ),
+              ),
+              Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: appText(13, 24, weight: w600, color: bad ? AppColors.error : AppColors.ink)),
             ]),
           ),
         ]),

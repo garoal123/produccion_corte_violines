@@ -1,4 +1,6 @@
+import 'package:production_capture/logic/dates.dart';
 import 'package:production_capture/logic/numbers.dart';
+import 'package:production_capture/logic/order_memory.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 
@@ -43,16 +45,31 @@ class SectionDone {
   final String text;
 }
 
+/// Una sección semanal que ya se capturó en otra tableta.
+class WeeklyCapture {
+  const WeeklyCapture({required this.section, required this.equipment, required this.date, required this.by});
+  final String section;
+  final String equipment;
+  final DateTime date;
+  final String by;
+}
+
 /// Lógica de las inspecciones: franjas, motivo, datos heredados y secciones
 /// que se llenan una sola vez.
 class InspectionSchedule {
-  InspectionSchedule(this.format, Shift shift)
+  InspectionSchedule(this.format, Shift shift, {this.earlierThisWeek = const [], this.weekly = const []})
       : plan = format.inspection!,
         slots = buildSlots(format.inspection!, shift);
 
   final CaptureFormat format;
   final InspectionPlan plan;
   final List<ReviewSlot> slots;
+
+  /// Registros de los turnos anteriores de la semana.
+  final List<CaptureRecord> earlierThisWeek;
+
+  /// Lo que otras tabletas ya capturaron esta semana.
+  final List<WeeklyCapture> weekly;
 
   int position(String slotId) {
     final i = slots.indexWhere((s) => s.id == slotId);
@@ -91,21 +108,19 @@ class InspectionSchedule {
   }
 
   /// Copia los datos de la orden y las medidas específicas mientras la orden
-  /// no cambie; si cambia, limpia lo heredado.
-  void inherit(CaptureRecord record, List<CaptureRecord> saved) {
+  /// no cambie, del turno o de lo último que se capturó con ella en la tableta;
+  /// si cambia, limpia lo heredado.
+  void inherit(CaptureRecord record, List<CaptureRecord> saved, OrderMemory orders) {
     final orderField = format.orderField;
     if (orderField == null) return;
     final order = _order(record);
     final prev = saved.where((r) => _order(r) == order && !isIdle(r)).lastOrNull;
-    if (prev != null) {
-      final section = format.sections
-          .firstWhere((s) => s.type == SectionType.fields && s.fields.any((f) => f.id == orderField));
-      for (final f in section.fields) {
-        if (f.id != orderField) record.values[f.id] = prev.value(f.id);
-      }
+    final known = prev == null ? orders.find(format, record) : OrderData.of(format, prev);
+    if (known != null) {
+      record.values.addAll(known.values);
       record.specification
         ..clear()
-        ..addAll(prev.specification);
+        ..addAll(known.specification);
       record
         ..recalledFor = record.value(format.sapField?.id ?? '')
         ..recalledOn = ''
@@ -123,6 +138,19 @@ class InspectionSchedule {
         ..inheritedFrom = null;
     }
   }
+
+  bool _sameEquipment(CaptureRecord a, String equipment) {
+    final own = format.equipmentOf(a);
+    return own.isEmpty || equipment.isEmpty || own == equipment;
+  }
+
+  /// El registro del turno donde se llenó una sección que se llena una vez.
+  CaptureRecord? filledIn(FormatSection s, CaptureRecord record, List<CaptureRecord> saved) =>
+      s.oncePer == null ? null : previous(record, saved).where((r) => switch (s.oncePer!) {
+            OncePer.order => _order(r) == _order(record),
+            OncePer.week => _sameEquipment(record, format.equipmentOf(r)),
+            OncePer.shift => true,
+          } && !(s.skipOnInitialReview && r.slot == initialSlotId)).firstOrNull;
 
   /// null si la sección se debe llenar en esta revisión.
   SectionDone? done(FormatSection s, CaptureRecord record, List<CaptureRecord> saved) {
@@ -143,9 +171,28 @@ class InspectionSchedule {
     }
     final once = s.oncePer;
     if (once == null) return null;
-    final first = previous(record, saved)
-        .where((r) => once != OncePer.order || _order(r) == _order(record))
-        .firstOrNull;
+    final first = filledIn(s, record, saved);
+    if (once == OncePer.week && first == null) {
+      final earlier =
+          earlierThisWeek.where((r) => !isIdle(r) && _sameEquipment(record, format.equipmentOf(r))).firstOrNull;
+      if (earlier == null) {
+        final other = weekly
+            .where((w) => w.section == s.id.split('~').first && _sameEquipment(record, w.equipment))
+            .firstOrNull;
+        if (other == null) return null;
+        return SectionDone(
+          notApplicable: false,
+          title: 'Se llena una vez por semana',
+          text: 'Ya se capturó el ${shortDate(other.date)} (${other.by}). Se vuelve a pedir la siguiente semana.',
+        );
+      }
+      final day = earlier.createdAt == null ? '' : ' el ${shortDate(earlier.createdAt!)}';
+      return SectionDone(
+        notApplicable: false,
+        title: 'Se llena una vez por semana',
+        text: 'Ya se capturó$day (${earlier.time}). Se vuelve a pedir la siguiente semana.',
+      );
+    }
     if (first == null) return null;
     final (per, again) = switch (once) {
       OncePer.shift => ('turno', 'en el siguiente turno'),

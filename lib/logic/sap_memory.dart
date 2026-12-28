@@ -1,3 +1,4 @@
+import 'package:production_capture/logic/order_memory.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 
@@ -23,6 +24,8 @@ class SapSpecification {
   final String sapCode;
   final Map<String, String> values;
 
+  Json toJson() => {'format': formatId, 'sap_code': sapCode, 'values': values, 'captured_on': capturedOn};
+
   /// Fecha como se muestra: «18 dic 2026».
   final String capturedOn;
 }
@@ -30,12 +33,19 @@ class SapSpecification {
 /// Códigos SAP: buscar, llenar los datos de un código y recordar lo último que
 /// se capturó con él.
 class SapMemory {
-  SapMemory(this.codes, this._specifications);
+  SapMemory(this.codes, this._specifications, {this.onLearn, this.onRemember});
 
   final List<SapCode> codes;
   final List<SapSpecification> _specifications;
 
-  SapCode? find(String code) => codes.where((c) => c.code == code).firstOrNull;
+  /// Avisan de algo nuevo, para guardarlo en la tableta.
+  final void Function(SapCode code)? onLearn;
+  final void Function(SapSpecification specification)? onRemember;
+
+  /// Los ceros a la izquierda no cuentan.
+  static String _plain(String code) => code.trim().replaceFirst(RegExp('^0+'), '');
+
+  SapCode? find(String code) => codes.where((c) => _plain(c.code) == _plain(code)).firstOrNull;
 
   /// Los primeros códigos que coinciden por número o descripción.
   List<SapCode> search(String query, {int max = 6}) {
@@ -44,12 +54,30 @@ class SapMemory {
   }
 
   SapSpecification? specification(CaptureFormat f, String code) =>
-      _specifications.where((s) => s.formatId == f.id && s.sapCode == code).firstOrNull;
+      _specifications.where((s) => s.formatId == f.id && _plain(s.sapCode) == _plain(code)).firstOrNull;
+
+  /// Lo último capturado con un código en cualquier tableta.
+  void receive(SapSpecification s) {
+    final known = _specifications
+        .where((x) => x.formatId == s.formatId && _plain(x.sapCode) == _plain(s.sapCode))
+        .firstOrNull;
+    if (known != null &&
+        known.capturedOn == s.capturedOn &&
+        known.values.length == s.values.length &&
+        known.values.entries.every((e) => s.values[e.key] == e.value)) {
+      return;
+    }
+    _specifications
+      ..remove(known)
+      ..add(s);
+    onRemember?.call(s);
+  }
 
   /// Agrega el código o actualiza su descripción y unidad.
   void learn(SapCode code) {
-    final i = codes.indexWhere((c) => c.code == code.code);
+    final i = codes.indexWhere((c) => _plain(c.code) == _plain(code.code));
     i < 0 ? codes.add(code) : codes[i] = code;
+    onLearn?.call(code);
   }
 
   /// Elige un código: pone su descripción en el campo que la pide.
@@ -63,8 +91,8 @@ class SapMemory {
   }
 
   /// Un registro nuevo conserva el código del último; si el formato tiene
-  /// orden, solo el de la misma orden.
-  void keepLast(CaptureFormat f, CaptureRecord r, List<CaptureRecord> saved) {
+  /// orden, solo el de la misma orden, aunque sea de otro turno.
+  void keepLast(CaptureFormat f, CaptureRecord r, List<CaptureRecord> saved, OrderMemory orders) {
     final sap = f.sapField?.id;
     if (sap == null || r.value(sap).isNotEmpty) return;
     final order = f.orderField;
@@ -72,8 +100,9 @@ class SapMemory {
     final last = saved
         .where((x) => x.value(sap).isNotEmpty && (order == null || x.value(order) == r.value(order)))
         .lastOrNull;
-    if (last == null) return;
-    r.values[sap] = last.value(sap);
+    final code = last?.value(sap) ?? orders.find(f, r)?.values[sap] ?? '';
+    if (code.isEmpty) return;
+    r.values[sap] = code;
     recall(f, r);
   }
 
@@ -126,8 +155,10 @@ class SapMemory {
     }
     if (find(code) == null) learn(SapCode(code, description, ''));
     if (values.isEmpty) return;
+    final known = SapSpecification(formatId: f.id, sapCode: code, values: values, capturedOn: date);
     _specifications
-      ..removeWhere((s) => s.formatId == f.id && s.sapCode == code)
-      ..add(SapSpecification(formatId: f.id, sapCode: code, values: values, capturedOn: date));
+      ..removeWhere((s) => s.formatId == f.id && _plain(s.sapCode) == _plain(code))
+      ..add(known);
+    onRemember?.call(known);
   }
 }

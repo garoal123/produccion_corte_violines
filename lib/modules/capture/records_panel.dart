@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
+import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/theme/app_theme.dart';
 import 'package:production_capture/widgets/app_icon.dart';
@@ -36,18 +38,8 @@ class RecordsPanel extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
           children: [
-            for (final (i, r) in saved.indexed)
-              _Row(
-                name: c.nameOf(r, i),
-                detail: '${noun.pick('Guardado', 'Guardada')} ${r.time}',
-                badge: c.idleOf(r)
-                    ? const StatusBadge('Sin producción', BadgeTone.neutral)
-                    : c.alertOf(r)
-                    ? const StatusBadge('Con alerta', BadgeTone.warning)
-                    : StatusBadge(noun.pick('Completo', 'Completa'), BadgeTone.ok),
-                current: i == c.index,
-                onTap: () => c.openRecord(i),
-              ),
+            // Cambia solo cuando el envío avanza.
+            for (final (i, r) in saved.indexed) Obx(() => _record(r, i)),
             if (c.canStartNew)
               _Row(
               name: c.nameOf(c.pendingRecord, saved.length),
@@ -67,6 +59,28 @@ class RecordsPanel extends StatelessWidget {
             tone: ButtonTone.outline, icon: AppIcons.done, expand: true, onTap: c.finish),
       ),
     ]);
+  }
+
+  Widget _record(CaptureRecord r, int i) {
+    final noun = c.noun, sending = c.operationOf(r);
+    final saved = '${noun.pick('Guardado', 'Guardada')} ${r.time}';
+    return _Row(
+      name: c.nameOf(r, i),
+      detail: switch (sending) {
+        null => saved,
+        final o when o.isRejected => o.detail,
+        _ => '$saved · por enviar',
+      },
+      badge: sending?.isRejected ?? false
+          ? StatusBadge(sending!.isTooLate ? 'No se envió' : 'Por corregir', BadgeTone.error)
+          : c.idleOf(r)
+              ? const StatusBadge('Sin producción', BadgeTone.neutral)
+              : c.alertOf(r)
+                  ? const StatusBadge('Con alerta', BadgeTone.warning)
+                  : StatusBadge(noun.pick('Completo', 'Completa'), BadgeTone.ok),
+      current: i == c.index,
+      onTap: () => c.openRecord(i),
+    );
   }
 }
 

@@ -100,7 +100,8 @@ class FieldsSection extends StatelessWidget {
     }
     if (fromLabel) return 'Leído de la etiqueta';
     if (c.record.linkedFields[f.id] case final from? when value.isNotEmpty) return 'Viene de $from · editable';
-    if (f.automatic) return 'Se toma de ${c.format.fieldLabel(f.sameAs!)}';
+    if (f.sameAs case final from?) return 'Se toma de ${c.format.fieldLabel(from)}';
+    if (f.automatic) return f.formula == null ? 'Se llena solo' : 'Se calcula solo';
     return '${f.type.label}${f.type.isNumeric && (f.min != null || f.max != null) ? ' · ${f.rangeText}' : ''}';
   }
 }

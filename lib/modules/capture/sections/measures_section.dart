@@ -69,6 +69,9 @@ class MeasuresSection extends StatelessWidget {
         if (f.fixedRange)
           Text('${f.rangeText}${f.unitSuffix}',
               textAlign: TextAlign.center, style: appText(18, 24, weight: w700, color: AppColors.navy))
+        else if (f.target.isNotEmpty)
+          Text('${f.target}${f.unitSuffix}',
+              textAlign: TextAlign.center, style: appText(18, 24, weight: w700, color: AppColors.navy))
         else
           _value(f, InputTarget.specification(f.id), 'Medida específica', failed),
         _value(f, InputTarget.actual(f.id), 'Medida real', failed),

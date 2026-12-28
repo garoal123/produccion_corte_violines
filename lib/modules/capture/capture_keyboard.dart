@@ -39,6 +39,7 @@ class CaptureKeyboard extends StatelessWidget {
     final hint = switch (field.type) {
       FieldType.fraction => 'Pulgadas: entero y fracción, por ejemplo 42 ½',
       FieldType.decimal => 'Número con decimales, por ejemplo 182.5',
+      FieldType.date => 'Día, mes y año, por ejemplo 28/12/2026',
       FieldType.time => 'Hora en formato de 24 h, por ejemplo 09:30',
       FieldType.text => 'Teclado de texto: $_shiftMark mayúscula, ´ acentúa la siguiente vocal',
       _ => 'Solo números enteros',

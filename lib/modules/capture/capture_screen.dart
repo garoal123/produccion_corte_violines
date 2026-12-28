@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import 'package:production_capture/logic/dates.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/modules/capture/capture_header.dart';
@@ -38,7 +39,8 @@ class CaptureScreen extends StatelessWidget {
             resizeToAvoidBottomInset: false,
             appBar: TopBar(
               title: '${c.format.shortName} · ${c.code}',
-              subtitle: '${Get.find<ShiftService>().shift.name} · ${c.saved.length} '
+              subtitle: '${Get.find<ShiftService>().shiftOf(c.format).name}'
+                  '${Get.find<ShiftService>().isOverdue(c.format) ? ' del ${shortDate(Get.find<ShiftService>().dateOf(c.format))}' : ''} · ${c.saved.length} '
                   '${(c.saved.length == 1 ? c.noun.singular : c.noun.plural).toLowerCase()} '
                   '${c.noun.pick('guardado', 'guardada')}${c.saved.length == 1 ? '' : 's'}',
               onHome: c.goHome,

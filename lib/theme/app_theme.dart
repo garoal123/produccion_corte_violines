@@ -35,6 +35,11 @@ abstract final class AppColors {
 
   /// Fondo de los controles sobre la barra azul.
   static const onNavySoft = Color(0x1FFFFFFF);
+
+  /// Punto de estado sobre la barra azul y en los avisos.
+  static const onNavyOk = Color(0xFF6FD39B);
+  static const onNavyWarning = Color(0xFFFFC36B);
+  static const onNavyError = Color(0xFFFF9AA8);
 }
 
 abstract final class AppShadows {

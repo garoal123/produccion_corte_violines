@@ -1,4 +1,6 @@
 {
+  "version": "demo-1",
+  "plant": "Atlacomulco",
   "work_centers": [
     {
       "id": "cutting",
@@ -59,7 +61,8 @@
     "use_previous_values": true,
     "require_complete_record": true,
     "require_payroll_on_open": true,
-    "keyboard_side": "left"
+    "keyboard_side": "left",
+    "retention_days": 30
   },
   "catalogs": {
     "waste": {
@@ -1246,6 +1249,7 @@
       },
       "frequency": "por máquina y turno",
       "inspection": {
+        "units_are_equipment": true,
         "units": [
           "Cortadora 1",
           "Cortadora 2",
@@ -2283,6 +2287,7 @@
       },
       "frequency": "por máquina y turno",
       "inspection": {
+        "units_are_equipment": true,
         "units": [
           "Máquina 1",
           "Máquina 2",
