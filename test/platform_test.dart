@@ -353,7 +353,6 @@ void main() {
       (empty.home['users'] as Json)['entries'] = <Json>[];
       final other = TestTablet(platform: empty);
       await other.start();
-      await other.tablet.save(name: 'Corte 2', server: 'plataforma.ejemplo', key: FakePlatform.key);
       await other.sync.sync();
       expect(other.shift.isReady, isFalse);
       expect(other.sync.problem.value, contains('no tiene personas'));

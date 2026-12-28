@@ -16,17 +16,18 @@ dart run build_runner build   # solo al cambiar una tabla de lib/data/local_data
 
 Requiere Flutter 3.50 o más reciente.
 
-**Con la plataforma:** en la primera pantalla escribe el nombre de la tableta, la dirección del servidor y la clave de esa tableta, que se genera en la plataforma, en Tabletas. Se puede cambiar después, desde Sincronización.
+No hay pantalla de configuración: la app abre en el ingreso.
 
-**La clave no va en el código ni en este repositorio.** Se teclea en la tableta y queda en el almacén seguro del sistema. En la web el navegador puede impedir la conexión si el servidor no la permite (CORS); en la tableta no pasa.
+- **Sin la plataforma:** `flutter run` usa el servidor simulado. Nóminas de ejemplo: 20481, 20517, 20634, 20702 y 20815.
+- **Con la plataforma:** `flutter run --dart-define-from-file=env/dev.local.json`. Ese archivo lleva la dirección y la clave, y Git lo ignora. Cómo crearlo y qué pasa al cambiar de servidor está en [env/README.md](env/README.md).
+- **Nombre de la tableta:** sale de Ajustes › Acerca del dispositivo.
 
-**Sin la plataforma:** deja el servidor en «simulado». Nóminas de ejemplo: 20481, 20517, 20634, 20702 y 20815. Al pasar del simulado a un servidor real se borra lo capturado de prueba: nunca se envía.
+En la web el navegador puede impedir la conexión si el servidor no la permite (CORS); en la tableta no pasa.
 
 ## Pantallas
 
 | Pantalla | Dónde está | Cómo se llega |
 |---|---|---|
-| Configurar tableta | `modules/setup/` | La primera vez, o desde Sincronización |
 | Ingreso | `modules/login/` | Al abrir la app y al cerrar sesión |
 | Inicio | `modules/home/` | Después de ingresar |
 | Sincronización | `modules/sync/` (diálogo) | Al tocar el estado de conexión |
@@ -43,7 +44,9 @@ Sigue la de Auditorías integrales: GetX, un módulo por pantalla, código en in
 
 ```
 assets/demo/   lo que entrega el servidor simulado: configuration.json y server.json (usuarios con huella) · sample_label.json
+env/           servidor y clave con los que se compila
 lib/
+  config/      lo que se fija al compilar
   data/        base local: tablas (Drift/SQLite), lecturas y cola de escrituras
   models/      configuración, turno y registro
   logic/       lectura de valores, reglas, franjas de inspección, vínculos entre formatos, memoria de órdenes y códigos SAP, huella de nómina y record_body.dart, el registro como se envía; sin interfaz, con pruebas
@@ -95,7 +98,7 @@ La app sigue el artboard «Tableta» publicado al 24 de diciembre de 2026, con s
 - Los controles crecen a 44 px. Las teclas de letras miden unos 35 px de ancho, porque diez no caben en un tercio de la pantalla, y se compensan con más alto.
 - «Escanear etiqueta» muestra una etiqueta dibujada con datos de ejemplo, en lugar de la foto del prototipo.
 - El ingreso sigue su propio diseño («Ingreso · Producción Corte y Violines»), con la letra y los colores de la app. «Modo demostración» solo sale con el servidor simulado.
-- Nuevas, sin prototipo: cerrar sesión, configurar tableta, sincronización, los estados de conexión y los dos últimos datos del inicio.
+- Nuevas, sin prototipo: cerrar sesión, sincronización, los estados de conexión y los dos últimos datos del inicio.
 
 ## Pendiente
 

@@ -6,11 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:get/get.dart';
 
+import 'package:production_capture/config/environment.dart';
 import 'package:production_capture/data/local_database.dart';
 import 'package:production_capture/data/local_store.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/routes/app_pages.dart';
+import 'package:production_capture/services/device_name.dart';
 import 'package:production_capture/services/shift_service.dart';
 import 'package:production_capture/services/sync_service.dart';
 import 'package:production_capture/services/tablet_service.dart';
@@ -32,10 +34,12 @@ Future<void> main() async {
 /// Todo sale de la base local: la app abre igual con red o sin ella.
 Future<void> registerServices(LocalStore store) async {
   Get.put(store);
+  // Primero el servidor: si cambió, el turno que se lee ya es el del nuevo.
+  final tablet = Get.put(await TabletService(store)
+      .load(name: await deviceName(), server: Environment.baseUrl, key: Environment.apiKey));
   final shift = Get.put(await ShiftService(store).load());
   final label = jsonDecode(await rootBundle.loadString('assets/demo/sample_label.json')) as Json;
   shift.sampleLabel = RollLabel.fromJson(label);
-  final tablet = Get.put(await TabletService(store).load());
   Get.put(await SyncService(shift, tablet, DeviceNetworkMonitor()).load());
   Get.put(ToastService());
 }

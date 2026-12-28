@@ -1,7 +1,7 @@
 name: production_capture
 description: Captura de producción e inspecciones de Corte y Violines (Magnera, planta Atlacomulco).
 publish_to: 'none'
-version: 0.6.0+7
+version: 0.7.0+8
 
 environment:
   sdk: ">=3.14.0 <4.0.0"

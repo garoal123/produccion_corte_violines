@@ -21,13 +21,15 @@ class HomeScreen extends GetView<HomeController> {
   @override
   Widget build(BuildContext context) => Obx(() {
         _shift.revision.value; // se redibuja al guardar o terminar
-        if (!_shift.isReady) return const SizedBox(); // se está cambiando de servidor
         final formats = _shift.formats;
         return Scaffold(
           appBar: TopBar(
             title: 'Producción · ${_shift.workCenter.name}',
-            subtitle: '${controller.tablet.name.value} · ${_shift.plant}'
-                '${controller.tablet.isSimulated ? ' · Servidor simulado' : ''}',
+            subtitle: [
+              if (controller.tablet.name.isNotEmpty) controller.tablet.name,
+              _shift.plant,
+              if (controller.tablet.isSimulated) 'Servidor simulado',
+            ].join(' · '),
           ),
           body: SafeArea(
             top: false,

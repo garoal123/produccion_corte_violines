@@ -23,7 +23,6 @@ import 'package:production_capture/services/sync_service.dart';
 import 'package:production_capture/services/tablet_service.dart';
 import 'package:production_capture/sync/http_api.dart';
 import 'package:production_capture/sync/network_monitor.dart';
-import 'package:production_capture/sync/production_api.dart';
 import 'package:production_capture/sync/simulated_api.dart';
 import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/toast.dart';
@@ -86,10 +85,12 @@ class TestTablet {
   late TabletService tablet;
   late SyncService sync;
 
+  /// Con qué servidor «se compiló» la app; una prueba lo puede cambiar.
+  late String server = platform == null ? '' : 'plataforma.ejemplo';
+  late String key = platform == null ? '' : FakePlatform.key;
+
   Future<void> start() async {
     store = LocalStore(db);
-    shift = await ShiftService(store, clock: clock.call, matchPayroll: _match).load();
-    shift.sampleLabel = RollLabel.fromJson(readDemo('sample_label'));
     tablet = await TabletService(
       store,
       secrets: secrets,
@@ -97,7 +98,9 @@ class TestTablet {
       connect: platform == null
           ? HttpApi.new
           : (server, key) => HttpApi(server, key, client: MockClient(platform!.handle)),
-    ).load();
+    ).load(name: 'Corte 1', server: server, key: key);
+    shift = await ShiftService(store, clock: clock.call, matchPayroll: _match).load();
+    shift.sampleLabel = RollLabel.fromJson(readDemo('sample_label'));
     sync = await SyncService(shift, tablet, network).load();
   }
 
@@ -113,11 +116,9 @@ class TestTablet {
     await start();
   }
 
-  /// Configurada, con usuarios y Ana en la tableta.
+  /// Con la primera descarga hecha y Ana en la tableta.
   Future<void> prepare({bool sampleShift = true}) async {
     await start();
-    await tablet.save(
-        name: 'Corte 1', server: platform == null ? simulatedServer : 'plataforma.ejemplo', key: FakePlatform.key);
     await sync.sync();
     if (sampleShift && platform == null) await _seed();
     await restart();

@@ -59,22 +59,21 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('primera vez: sin red avisa; con red descarga y pide entrar', (tester) async {
+  testWidgets('primera vez: abre en el ingreso; sin red avisa y con red entra', (tester) async {
     final t = TestTablet()..api.failure.value = SimulatedFailure.offline;
     await tester.runAsync(t.start);
     await pumpApp(tester, on: t);
-    expect(find.text('Prepara esta tableta'), findsOneWidget);
-    await tapKey(tester, 'setup-start');
-    expect(find.textContaining('Falta el nombre'), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('setup-name')), 'Corte 1');
-    await tapKey(tester, 'setup-start');
-    await settle(tester);
-    expect(find.textContaining('Sin conexión con el servidor'), findsOneWidget);
+    expect(find.text('Teclea tu nómina'), findsOneWidget);
+    await logIn(tester, '20481');
+    expect(find.text('Todavía no se puede entrar. Sin conexión con el servidor.'), findsOneWidget);
+    await tapKey(tester, 'connection'); // la sincronización abre sin configuración
+    expect(find.textContaining('Configuración —'), findsOneWidget);
+    await tapText(tester, 'Cerrar');
 
     t.api.failure.value = SimulatedFailure.none;
-    await tapKey(tester, 'setup-start');
-    await settle(tester);
-    expect(find.text('Teclea tu nómina'), findsOneWidget);
+    for (var i = 0; i < 5; i++) {
+      await tapKey(tester, 'login-back');
+    }
     await logIn(tester, '20481');
     expect(find.text('Buenos días, Ana'), findsOneWidget);
     expect(find.textContaining('Corte 1 · Atlacomulco · Servidor simulado'), findsOneWidget);
@@ -132,10 +131,8 @@ void main() {
       await tapText(tester, 'Terminar turno');
       await tapText(tester, 'Terminar y enviar a la plataforma');
       await tapKey(tester, 'connection');
-      await tapText(tester, 'Configurar tableta');
-      await settle(tester);
-      expect(find.text('Datos de la tableta'), findsOneWidget);
-      await tapText(tester, 'Cancelar');
+      expect(find.text('Sincronizar ahora'), findsOneWidget);
+      await tapText(tester, 'Cerrar');
       await closeApp(tester);
     });
   }

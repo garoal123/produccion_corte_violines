@@ -224,16 +224,9 @@ class ShiftService extends GetxService {
     return true;
   }
 
-  /// Vacía la tableta de lo que era de otro servidor.
-  Future<void> clearServerData() async {
-    signOut();
-    await store.clearServerData();
-    workCenterId.value = '';
-    await load();
-  }
-
   /// Ya se descargó lo indispensable para capturar.
-  bool get isReady => _current != null && _users.isNotEmpty;
+  bool get isReady => hasConfiguration && _users.isNotEmpty;
+  bool get hasConfiguration => _current != null;
 
   /// La configuración vigente: la que usan los turnos que empiecen ahora.
   Configuration get configuration => _current!;

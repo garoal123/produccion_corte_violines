@@ -66,10 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() {
           _checking = false;
           if (user == null) {
-            _error = _online
-                ? 'No encontramos esa nómina. Revísala e inténtalo de nuevo.'
-                : '${_sync.status.value.label}: esta nómina no está guardada en la tableta. '
-                    'Conecta la tableta a la red para ingresar por primera vez.';
+            _error = _whyNot();
           }
         });
       }
@@ -79,10 +76,22 @@ class _LoginScreenState extends State<LoginScreen> {
     await Get.offAllNamed<void>(Routes.home);
   }
 
+  String _whyNot() {
+    if (!_shift.isReady) {
+      final problem = _sync.problem.value;
+      return 'Todavía no se puede entrar. ${problem.isEmpty ? 'Se está descargando la configuración' : problem}.';
+    }
+    return _online
+        ? 'No encontramos esa nómina. Revísala e inténtalo de nuevo.'
+        : '${_sync.status.value.label}: esta nómina no está guardada en la tableta. '
+            'Conecta la tableta a la red para ingresar por primera vez.';
+  }
+
   /// Con red, puede ser alguien que se dio de alta después de la última
-  /// descarga: se actualiza la lista antes de decir que no existe.
+  /// descarga: se actualiza la lista antes de decir que no existe. Si falta la
+  /// primera descarga, siempre se intenta.
   Future<AppUser?> _findNew(String payroll) async {
-    if (!_online && !_sync.syncing.value) return null;
+    if (_shift.isReady && !_online && !_sync.syncing.value) return null;
     Set<String> hashes() => {for (final u in _shift.authorizedUsers) u.payrollHash};
     final before = hashes();
     await _sync.sync(force: true).timeout(_refreshLimit, onTimeout: () {});
@@ -135,13 +144,15 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 36),
               Obx(() {
                 _shift.revision.value; // avanza con el reloj
-                final s = _shift.shift, now = _shift.now, status = _sync.status.value;
+                final now = _shift.now, status = _sync.status.value;
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 14, children: [
-                  _pill('${s.name} · ${s.start}–${s.end}',
-                      leading: const AppIcon(AppIcons.clock, size: 22, color: Colors.white)),
+                  // La primera vez, los turnos llegan con la configuración.
+                  if (_shift.hasConfiguration)
+                    _pill('${_shift.shift.name} · ${_shift.shift.start}–${_shift.shift.end}',
+                        leading: const AppIcon(AppIcons.clock, size: 22, color: Colors.white)),
                   _pill('${weekdayDate(now)} · ${clockOf(now)}'),
-                  // Abre la sincronización: si nadie puede entrar, desde ahí se
-                  // revisan los datos de la tableta.
+                  // Abre la sincronización: si nadie puede entrar, ahí dice por
+                  // qué.
                   _pill(
                     status.label,
                     key: const ValueKey('connection'),

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:production_capture/services/sync_service.dart';
 
+import 'fake_platform.dart';
 import 'helpers.dart';
 
 const _offline = 'Sin conexión: esta nómina no está guardada en la tableta. '
@@ -102,14 +103,15 @@ void main() {
   });
 
   testWidgets('las nóminas de ejemplo solo salen con el servidor simulado', (tester) async {
-    final t = await _openLogin(tester);
+    await _openLogin(tester);
     expect(find.text('Modo demostración:'), findsOneWidget);
     await tapKey(tester, 'demo-20481');
     expect(find.byKey(const ValueKey('login-dot-4')), findsOneWidget);
     await closeApp(tester);
 
-    await tester.runAsync(() => t.tablet.save(name: 'Corte 1', server: 'https://ejemplo'));
-    await pumpApp(tester, on: t);
+    final real = (await tester.runAsync(() => platformTablet(FakePlatform())))!;
+    real.shift.signOut();
+    await pumpApp(tester, on: real);
     expect(find.text('Teclea tu nómina'), findsOneWidget);
     expect(find.text('Modo demostración:'), findsNothing);
     await closeApp(tester);

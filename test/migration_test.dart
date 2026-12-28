@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:production_capture/data/local_database.dart';
 import 'package:production_capture/data/local_store.dart';
+import 'package:production_capture/sync/production_api.dart';
 
 void main() {
   test('de la 0.5.1: quedan los datos de la tableta y la base nueva sirve', () async {
@@ -16,7 +17,7 @@ void main() {
       PRAGMA user_version = 1;
     ''')));
     final store = LocalStore(db);
-    expect((await store.preferences())[Pref.tabletName], 'Corte 1');
+    expect((await store.preferences())[Pref.server], simulatedServer);
     expect(await store.outbox(), isEmpty);
     expect(await store.runs(since: DateTime(2020)), isEmpty);
     await store.close();

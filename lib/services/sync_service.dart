@@ -135,7 +135,6 @@ class SyncService extends GetxService {
   /// Envía lo pendiente y, con [download], trae lo nuevo. Nunca hay dos a la
   /// vez: si ya hay una en curso se hace otra al terminar.
   Future<void> sync({bool force = false, bool download = true}) async {
-    if (!_tablet.isConfigured) return;
     if (_running != null) {
       if (force || !download) {
         _again = true;

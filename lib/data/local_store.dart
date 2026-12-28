@@ -12,7 +12,6 @@ import 'package:production_capture/models/shift_run.dart';
 
 /// Nombres de los datos sueltos de la tableta.
 abstract final class Pref {
-  static const tabletName = 'tablet_name';
   static const server = 'server';
   static const configurationVersion = 'configuration_version';
   static const lastSync = 'last_sync';
@@ -392,6 +391,11 @@ class LocalStore {
 
   Future<Set<String>> queuedRecordIds() async => {for (final o in await _operations()) ?o.recordId};
 
+  /// ¿Hay capturas que solo están en la tableta? Cuentan los registros a medias;
+  /// lo que llegó tarde a un turno cerrado ya no se puede enviar.
+  Future<bool> hasUnsentCaptures() async =>
+      (await _operations()).any((o) => !o.isTooLate) || (await db.select(db.drafts).get()).isNotEmpty;
+
   /// Los turnos con algo por enviar y los terminados que siguen en la tableta,
   /// del más reciente al más antiguo.
   Future<List<OutboxItem>> outbox() async {
@@ -495,7 +499,7 @@ class LocalStore {
       });
 
   /// Al cambiar de servidor: nada de lo que se capturó o se bajó de uno sirve
-  /// en otro. Quedan el nombre de la tableta y el lado del teclado.
+  /// en otro. Queda el lado del teclado.
   Future<void> clearServerData() async {
     await writes.flush();
     await db.transaction(() async {
@@ -505,7 +509,7 @@ class LocalStore {
       ]) {
         await db.delete(t).go();
       }
-      await (db.delete(db.preferences)..where((p) => p.name.isNotIn([Pref.tabletName, Pref.server, Pref.keyboardSide])))
+      await (db.delete(db.preferences)..where((p) => p.name.isNotIn([Pref.server, Pref.keyboardSide])))
           .go();
     });
   }

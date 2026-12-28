@@ -322,12 +322,12 @@ void main() {
     final file = File('${dir.path}/t.sqlite');
     var store = LocalStore(LocalDatabase(NativeDatabase(file)));
     await store.saveConfiguration('demo-1', readDemo('configuration'), DateTime(2026));
-    store.setPreference(Pref.tabletName, 'Corte 1');
+    store.setPreference(Pref.server, 'Corte 1');
     await store.writes.flush();
     await store.close();
     store = LocalStore(LocalDatabase(NativeDatabase(file)));
     expect((await store.configurations()).keys, ['demo-1']);
-    expect((await store.preferences())[Pref.tabletName], 'Corte 1');
+    expect((await store.preferences())[Pref.server], 'Corte 1');
     await store.close();
   });
 }

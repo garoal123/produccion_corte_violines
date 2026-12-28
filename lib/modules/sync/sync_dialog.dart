@@ -3,7 +3,6 @@ import 'package:get/get.dart';
 
 import 'package:production_capture/data/local_store.dart' show OutboxItem, OutboxStatus, QueuedOperation;
 import 'package:production_capture/logic/dates.dart';
-import 'package:production_capture/routes/app_routes.dart';
 import 'package:production_capture/services/shift_service.dart';
 import 'package:production_capture/services/sync_service.dart';
 import 'package:production_capture/services/tablet_service.dart';
@@ -38,6 +37,9 @@ class SyncDialog extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
                     _header(),
                     if (_sync.problem.value.isNotEmpty) _problem(),
+                    if (_tablet.isHeld)
+                      _notice('Falta enviar lo capturado con el servidor anterior. La app usará el nuevo cuando no '
+                          'quede nada pendiente y se vuelva a abrir.'),
                     if (_sync.clockProblem.value.isNotEmpty) _notice(_sync.clockProblem.value),
                     _outbox(),
                     if (_tablet.isSimulated) _simulation(),
@@ -46,32 +48,20 @@ class SyncDialog extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(32, 0, 32, 32),
-                child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, runSpacing: 12, children: [
-                  // Durante una captura no: habría que salir de ella.
-                  if (_shift.openFormat == null)
-                    AppButton('Configurar tableta', tone: ButtonTone.outline, onTap: _configure)
-                  else
-                    const SizedBox(),
-                  Wrap(spacing: 12, runSpacing: 12, children: [
-                    AppButton('Cerrar', tone: ButtonTone.outline, onTap: Get.back<void>),
-                    AppButton(
-                      _sync.syncing.value ? 'Sincronizando…' : 'Sincronizar ahora',
-                      key: const ValueKey('sync-now'),
-                      icon: AppIcons.sync,
-                      onTap: _sync.syncing.value ? null : _sync.retryAll,
-                    ),
-                  ]),
+                child: Wrap(alignment: WrapAlignment.end, spacing: 12, runSpacing: 12, children: [
+                  AppButton('Cerrar', tone: ButtonTone.outline, onTap: Get.back<void>),
+                  AppButton(
+                    _sync.syncing.value ? 'Sincronizando…' : 'Sincronizar ahora',
+                    key: const ValueKey('sync-now'),
+                    icon: AppIcons.sync,
+                    onTap: _sync.syncing.value ? null : _sync.retryAll,
+                  ),
                 ]),
               ),
             ]),
           ),
         ),
       );
-
-  void _configure() {
-    Get.back<void>();
-    Get.toNamed<void>(Routes.setup);
-  }
 
   Widget _header() {
     final status = _sync.status.value;
@@ -80,7 +70,7 @@ class SyncDialog extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
           Text('Sincronización', style: appText(22, 28, weight: w700, color: AppColors.navy)),
           Text(
-            'Última: ${_sync.lastSyncText} · Tableta ${_tablet.name.value} · '
+            'Última: ${_sync.lastSyncText} · ${_tablet.name.isEmpty ? '' : 'Tableta ${_tablet.name} · '}'
             'Configuración ${_shift.configurationVersion ?? '—'}',
             style: appText(14, 20),
           ),
@@ -102,7 +92,7 @@ class SyncDialog extends StatelessWidget {
     final refused = _sync.status.value == ConnectionStatus.refused;
     return _notice(
       '${_sync.problem.value}. '
-      '${refused ? 'Nada se borra: revísalo en «Configurar tableta».' : 'Puedes seguir capturando: se vuelve a intentar solo.'}',
+      '${refused ? 'Nada se borra. Avisa a Sistemas para que revise la clave de la tableta.' : 'Puedes seguir capturando: se vuelve a intentar solo.'}',
       refused: refused,
     );
   }
