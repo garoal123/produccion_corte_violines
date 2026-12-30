@@ -27,7 +27,7 @@ class CaptureHeader extends StatelessWidget {
             child: Column(children: [
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(c.nameOf(c.record, c.index), style: appText(22, 30, weight: w700, color: AppColors.navy)),
+                child: Text(c.titleOf(c.record, c.index), style: appText(22, 30, weight: w700, color: AppColors.navy)),
               ),
               c.isNew
                   ? const StatusBadge('EN CAPTURA', BadgeTone.warning, strong: true)
@@ -40,10 +40,15 @@ class CaptureHeader extends StatelessWidget {
           _arrow(AppIcons.next, 'Registro siguiente', c.nextRecord),
           SizedBox(width: _inspection ? 16 : 24),
           Expanded(
-            child: MediaQuery.sizeOf(context).width > 1100
+            child: MediaQuery.sizeOf(context).width > 1100 && c.format.header.length <= 4
                 ? Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: _inspection ? 12 : 16, children: [
                     for (final (i, h) in c.format.header.indexed)
-                      Expanded(flex: _inspection ? const [135, 70, 110, 110][i % 4] : 1, child: _item(h)),
+                      Expanded(
+                        flex: _inspection
+                            ? const [135, 70, 110, 110][i % 4]
+                            : switch (h.source) { HeaderSource.equipment => 135, HeaderSource.group => 75, _ => 100 },
+                        child: _item(h),
+                      ),
                   ])
                 : AutoGrid(minWidth: 130, children: [for (final h in c.format.header) _item(h)]),
           ),
@@ -62,6 +67,7 @@ class CaptureHeader extends StatelessWidget {
     final options = switch (h.source) {
       HeaderSource.equipment => c.equipmentOptions,
       HeaderSource.group => c.configuration.groups,
+      _ when h.options.isNotEmpty => h.options,
       _ => null,
     };
     final value = c.headerValue(h);
@@ -70,7 +76,7 @@ class CaptureHeader extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: spacing, children: [
       Text(h.label.toUpperCase(),
           style: appText(11, 14, weight: w700, color: AppColors.navy).copyWith(letterSpacing: .4)),
-      if (h.editable)
+      if (h.editable && options == null)
         _editable(h, value)
       else if (options == null)
         ConstrainedBox(
@@ -96,11 +102,15 @@ class CaptureHeader extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.card,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.borderStrong, width: 2),
+            border: Border.all(
+                color: c.errors.any((e) => e.fieldIds.contains(h.id)) ? AppColors.error : AppColors.borderStrong,
+                width: 2),
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
-              value: value,
+              key: ValueKey('choose-${h.id}'),
+              value: value.isEmpty ? null : value,
+              hint: FittedBox(fit: BoxFit.scaleDown, child: Text('Elegir', maxLines: 1, style: appText(15, 20, weight: w600))),
               isExpanded: true,
               isDense: false,
               icon: const Padding(
@@ -110,10 +120,11 @@ class CaptureHeader extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               style: appText(15, 20, weight: w600, color: AppColors.navy).copyWith(fontFamily: 'Nunito Sans'),
               items: [
-                for (final o in options)
-                  DropdownMenuItem(value: o, child: Text(o, maxLines: 1, softWrap: false, overflow: TextOverflow.clip)),
+                // Lo que ya se guardó puede no seguir en la lista.
+                for (final o in {...options, if (value.isNotEmpty) value})
+                  DropdownMenuItem(value: o, child: FittedBox(fit: BoxFit.scaleDown, child: Text(o, maxLines: 1))),
               ],
-              onChanged: (v) => c.setHeader(h.source, v!),
+              onChanged: (v) => h.editable ? c.chooseHeader(h, v!) : c.setHeader(h.source, v!),
             ),
           ),
         ),

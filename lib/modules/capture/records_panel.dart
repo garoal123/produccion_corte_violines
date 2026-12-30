@@ -14,7 +14,7 @@ class RecordsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final noun = c.noun, saved = c.saved;
+    final noun = c.noun, saved = c.saved, pending = c.pendingRecord, units = c.pendingUnits;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
@@ -25,7 +25,7 @@ class RecordsPanel extends StatelessWidget {
               child: Text('${noun.plural} del turno',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: appText(18, 26, weight: w700, color: AppColors.navy)),
+                  style: appText(15, 20, weight: w700, color: AppColors.navy)),
             ),
             Text(noun.savedCount(saved.length), style: appText(14, 20, weight: w700, color: AppColors.navy)),
           ]),
@@ -40,9 +40,19 @@ class RecordsPanel extends StatelessWidget {
           children: [
             // Cambia solo cuando el envío avanza.
             for (final (i, r) in saved.indexed) Obx(() => _record(r, i)),
-            if (c.canStartNew)
+            for (final u in units)
+              if (c.isUnitOf(pending, u) case final open)
+                _Row(
+                  name: c.unitName(u),
+                  detail: open ? 'En captura' : 'Entregado a Costura ${u.time}',
+                  badge: const StatusBadge('Por verificar', BadgeTone.neutral),
+                  current: open && c.isNew,
+                  dashed: true,
+                  onTap: () => c.openUnit(u),
+                ),
+            if (c.canStartNew && !units.any((u) => c.isUnitOf(pending, u)))
               _Row(
-              name: c.nameOf(c.pendingRecord, saved.length),
+              name: c.nameOf(pending, saved.length),
               detail: 'En captura',
               badge: StatusBadge(noun.pick('Nuevo', 'Nueva'), BadgeTone.neutral),
               current: c.isNew,
@@ -74,7 +84,7 @@ class RecordsPanel extends StatelessWidget {
       badge: sending?.isRejected ?? false
           ? StatusBadge(sending!.isTooLate ? 'No se envió' : 'Por corregir', BadgeTone.error)
           : c.idleOf(r)
-              ? const StatusBadge('Sin producción', BadgeTone.neutral)
+              ? StatusBadge(r.disposition, BadgeTone.neutral)
               : c.alertOf(r)
                   ? const StatusBadge('Con alerta', BadgeTone.warning)
                   : StatusBadge(noun.pick('Completo', 'Completa'), BadgeTone.ok),

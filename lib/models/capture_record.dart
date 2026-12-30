@@ -27,6 +27,24 @@ class RollLabel {
   Json toJson() => {..._data};
 }
 
+/// Un renglón de una sección de tabla: un operador o un evento.
+class RecordRow {
+  RecordRow({this.disposition = ''});
+
+  RecordRow.fromJson(Json j) : disposition = j['disposition'] as String? ?? '' {
+    values.addAll((j['values'] as Json).cast());
+  }
+
+  final Map<String, String> values = {};
+
+  /// Como la del registro: vacía es la primera.
+  String disposition;
+
+  String value(String id) => values[id] ?? '';
+  Json toJson() => {'values': {...values}, 'disposition': disposition};
+  RecordRow copy() => RecordRow(disposition: disposition)..values.addAll(values);
+}
+
 /// Un registro del turno: un rollo, una actividad, un kit o una revisión.
 /// Los valores se guardan como texto, tal como se teclearon.
 class CaptureRecord {
@@ -45,6 +63,8 @@ class CaptureRecord {
     actual.addAll((j['actual'] as Json).cast());
     header.addAll((j['header'] as Json? ?? const {}).cast());
     (j['points'] as Json).forEach((k, v) => points[k] = PointAnswer.values.byName(v as String));
+    (j['tables'] as Json? ?? const {}).forEach(
+        (k, v) => tables[k] = [for (final x in v as List) RecordRow.fromJson(x as Json)]);
     equipment = j['equipment'] as String? ?? '';
     group = j['group'] as String? ?? '';
     capturedBy = j['captured_by'] as String? ?? '';
@@ -85,6 +105,7 @@ class CaptureRecord {
         'actual': {...actual},
         'points': {for (final e in points.entries) e.key: e.value.name},
         'header': {...header},
+        'tables': {for (final e in tables.entries) e.key: [for (final x in e.value) x.toJson()]},
         'label': label?.toJson(),
         'notes': notes,
         if (draft)
@@ -130,6 +151,9 @@ class CaptureRecord {
   /// Datos del encabezado que se corrigen por registro.
   final Map<String, String> header = {};
 
+  /// Renglones por sección de tabla.
+  final Map<String, List<RecordRow>> tables = {};
+
   /// Disposición elegida; vacía es la primera (producción en curso).
   String disposition = '';
 
@@ -158,6 +182,7 @@ class CaptureRecord {
 
   bool get hasContent =>
       values.values.any((v) => v.trim().isNotEmpty) || keys.values.any((k) => k.isNotEmpty) ||
+      tables.values.any((t) => t.isNotEmpty) ||
       notes.trim().isNotEmpty;
 
   CaptureRecord copy() {
@@ -183,6 +208,7 @@ class CaptureRecord {
     r.actual.addAll(actual);
     r.points.addAll(points);
     r.header.addAll(header);
+    tables.forEach((k, v) => r.tables[k] = [for (final x in v) x.copy()]);
     r.labelFields.addAll(labelFields);
     r.linkedFields.addAll(linkedFields);
     return r;

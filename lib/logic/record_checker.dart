@@ -4,22 +4,26 @@ import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 
 /// A qué parte del registro escribe el teclado.
-enum TargetKind { value, sap, header, key, specification, actual, notes }
+enum TargetKind { value, sap, header, key, specification, actual, notes, cell }
 
 /// Un dato que se teclea: campo, clave de catálogo, medida u observaciones.
 class InputTarget {
-  const InputTarget.value(this.id) : kind = TargetKind.value, catalog = '';
+  const InputTarget.value(this.id) : kind = TargetKind.value, catalog = '', row = -1;
   /// Búsqueda de un código SAP: el campo cambia al elegir uno.
-  const InputTarget.sap(this.id) : kind = TargetKind.sap, catalog = '';
-  const InputTarget.header(this.id) : kind = TargetKind.header, catalog = '';
-  const InputTarget.key(this.catalog, this.id) : kind = TargetKind.key;
-  const InputTarget.specification(this.id) : kind = TargetKind.specification, catalog = '';
-  const InputTarget.actual(this.id) : kind = TargetKind.actual, catalog = '';
-  const InputTarget.notes() : kind = TargetKind.notes, catalog = '', id = '';
+  const InputTarget.sap(this.id) : kind = TargetKind.sap, catalog = '', row = -1;
+  const InputTarget.header(this.id) : kind = TargetKind.header, catalog = '', row = -1;
+  const InputTarget.key(this.catalog, this.id) : kind = TargetKind.key, row = -1;
+  const InputTarget.specification(this.id) : kind = TargetKind.specification, catalog = '', row = -1;
+  const InputTarget.actual(this.id) : kind = TargetKind.actual, catalog = '', row = -1;
+  const InputTarget.notes() : kind = TargetKind.notes, catalog = '', id = '', row = -1;
+
+  /// Una celda: la sección va en [catalog] y la columna en [id].
+  const InputTarget.cell(this.catalog, this.row, this.id) : kind = TargetKind.cell;
 
   final TargetKind kind;
   final String catalog;
   final String id;
+  final int row;
 
   String read(CaptureRecord r) => switch (kind) {
         TargetKind.value => r.value(id),
@@ -29,6 +33,7 @@ class InputTarget {
         TargetKind.specification => r.specification[id] ?? '',
         TargetKind.actual => r.actual[id] ?? '',
         TargetKind.notes => r.notes,
+        TargetKind.cell => r.tables[catalog]?.elementAtOrNull(row)?.value(id) ?? '',
       };
 
   void write(CaptureRecord r, String v) {
@@ -48,15 +53,17 @@ class InputTarget {
         r.actual[id] = v;
       case TargetKind.notes:
         r.notes = v;
+      case TargetKind.cell:
+        r.tables[catalog]![row].values[id] = v;
     }
   }
 
   @override
   bool operator ==(Object other) =>
-      other is InputTarget && other.kind == kind && other.catalog == catalog && other.id == id;
+      other is InputTarget && other.kind == kind && other.catalog == catalog && other.id == id && other.row == row;
 
   @override
-  int get hashCode => Object.hash(kind, catalog, id);
+  int get hashCode => Object.hash(kind, catalog, id, row);
 }
 
 /// Resultado de una regla, como se ve en el cierre del registro.
@@ -66,6 +73,7 @@ class RuleResult {
     required this.detail,
     this.alert = false,
     this.requiresNotes = false,
+    this.informative = false,
     this.blocking,
     this.alertText = '',
     this._alerts,
@@ -76,6 +84,9 @@ class RuleResult {
   final String detail;
   final bool alert;
   final bool requiresNotes;
+
+  /// Solo se muestra: no es una regla ni manda alerta.
+  final bool informative;
 
   /// Campo que hay que corregir para poder guardar.
   final String? blocking;
@@ -117,6 +128,13 @@ class RecordChecker {
 
   /// Sin producción: no se pide nada ni se evalúan reglas.
   bool isIdle(CaptureRecord r) => schedule?.isIdle(r) ?? false;
+
+  /// Ese operador no produjo: solo se pide quién es y dónde estaba.
+  bool isRowIdle(RecordRow row) => format.dispositions.any((d) => d.label == row.disposition && !d.captures);
+
+  /// Las columnas que se llenan en un renglón.
+  List<FormatField> columnsOf(FormatSection s, RecordRow row) =>
+      isRowIdle(row) ? [for (final f in s.fields) if (f.carried) f] : s.fields;
 
   bool isDone(FormatSection s, CaptureRecord r, List<CaptureRecord> saved) => schedule?.done(s, r, saved) != null;
 
@@ -184,7 +202,38 @@ class RecordChecker {
           },
         ..._outOfRange(r, saved),
         ..._commentKeys(r),
+        for (final s in format.sections)
+          if (s.type == SectionType.table) ..._rowsSummary(s, r),
       ];
+
+  /// La celda quedó abajo de lo que pide el encabezado. No es una alerta.
+  bool isBelow(FormatField f, RecordRow row, CaptureRecord r) {
+    if (f.compareWith == null || isRowIdle(row)) return false;
+    final v = parseValue(row.value(f.id)), goal = parseValue(r.header[f.compareWith] ?? '');
+    return v != null && goal != null && v < goal;
+  }
+
+  List<RuleResult> _rowsSummary(FormatSection s, CaptureRecord r) {
+    final rows = r.tables[s.id] ?? const <RecordRow>[];
+    if (rows.isEmpty) return const [];
+    final working = rows.where((x) => !isRowIdle(x));
+    return [
+      for (final f in s.fields)
+        if (f.compareWith != null && (r.header[f.compareWith] ?? '').isNotEmpty)
+          RuleResult(
+            name: '${f.label} contra estándar',
+            detail: '${working.where((x) => isBelow(f, x, r)).length} de ${working.length} por abajo de '
+                '${r.header[f.compareWith]} por hora',
+            informative: true,
+          ),
+      if (s.rowDisposition)
+        RuleResult(
+          name: 'Máquinas en paro o sin orden',
+          detail: '${rows.length - working.length} de ${rows.length} en la hora',
+          informative: true,
+        ),
+    ];
+  }
 
   bool hasAlert(CaptureRecord r, List<CaptureRecord> saved) => evaluate(r, saved).any((x) => x.alert);
 
@@ -405,7 +454,7 @@ class RecordChecker {
       final v = (r.header[h.id] ?? h.value).trim();
       if (v.isEmpty ? h.required : !isWellFormed(h.type, v)) {
         out.add(MissingItem(v.isEmpty ? h.label : '${h.label} incompleto o no válido', sections.first.id,
-            target: InputTarget.header(h.id)));
+            target: h.options.isEmpty ? InputTarget.header(h.id) : null, fieldIds: {h.id}));
       }
     }
     for (final s in sections) {
@@ -457,6 +506,24 @@ class RecordChecker {
                     target: InputTarget.key(id, code)));
               }
             });
+          }
+        case SectionType.table:
+          final rows = r.tables[s.id] ?? const <RecordRow>[];
+          if (rows.isEmpty && !s.canBeEmpty) out.add(MissingItem('al menos un ${s.rowNoun!.singular.toLowerCase()}', s.id));
+          for (final (i, row) in rows.indexed) {
+            for (final f in columnsOf(s, row)) {
+              final v = row.value(f.id).trim();
+              final problem = v.isEmpty
+                  ? (f.required ? '' : null)
+                  : !isWellFormed(f.type, v)
+                      ? ' incompleto o no válido'
+                      // shortcut: fuera de rango siempre bloquea; avisar sin bloquear cuando una columna lo pida.
+                      : _isOut(f, v) ? ' fuera de rango (${f.rangeText})' : null;
+              if (problem == null) continue;
+              out.add(MissingItem('${f.label} (${s.rowNoun!.singular.toLowerCase()} ${i + 1})$problem', s.id,
+                  target: f.type == FieldType.select ? null : InputTarget.cell(s.id, i, f.id),
+                  fieldIds: {'${s.id}/$i/${f.id}'}));
+            }
           }
         case SectionType.closing:
           break;

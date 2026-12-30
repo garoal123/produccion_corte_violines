@@ -15,6 +15,7 @@ import 'package:production_capture/modules/capture/sections/disposition_panel.da
 import 'package:production_capture/modules/capture/sections/fields_section.dart';
 import 'package:production_capture/modules/capture/sections/measures_section.dart';
 import 'package:production_capture/modules/capture/sections/points_section.dart';
+import 'package:production_capture/modules/capture/sections/table_section.dart';
 import 'package:production_capture/services/shift_service.dart';
 import 'package:production_capture/theme/app_theme.dart';
 import 'package:production_capture/widgets/app_icon.dart';
@@ -95,9 +96,9 @@ class _Main extends StatelessWidget {
             padding: const EdgeInsets.all(24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
               CaptureHeader(c),
+              if (c.asksDisposition) DispositionPanel(c),
               if (c.schedule?.slots.isNotEmpty ?? false) ReviewSlots(c),
               SectionTabs(c),
-              if (c.asksDisposition) DispositionPanel(c),
               _section(),
             ]),
           ),
@@ -123,6 +124,7 @@ class _Main extends StatelessWidget {
       SectionType.catalogKeys => CatalogSection(c),
       SectionType.points => PointsSection(c),
       SectionType.measures => MeasuresSection(c),
+      SectionType.table => TableSection(c),
       SectionType.closing => ClosingSection(c),
     };
   }

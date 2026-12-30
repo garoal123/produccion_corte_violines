@@ -38,6 +38,7 @@ class HomeData {
     this.itemSpecs = const [],
     this.weeklyCaptures = const [],
     this.linkedCaptures = const [],
+    this.interpretedDispositions = const [],
     this.runs = const [],
   });
 
@@ -47,6 +48,10 @@ class HomeData {
   final List<Json> itemSpecs;
   final List<Json> weeklyCaptures;
   final List<Json> linkedCaptures;
+
+  /// Cómo quedó cada máquina según un formato por hora, también de turnos que
+  /// ya se cerraron en otra tableta.
+  final List<Json> interpretedDispositions;
   final List<Json> runs;
 }
 

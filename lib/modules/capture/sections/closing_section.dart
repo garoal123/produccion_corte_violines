@@ -25,11 +25,18 @@ class ClosingSection extends StatelessWidget {
       children: [
         BorderedList(children: [
           for (final r in results)
-            _rule(r.name, r.detail,
-                r.alert ? (r.requiresNotes ? 'Pide observación' : 'Revisar') : 'Dentro de regla', !r.alert),
+            _rule(
+                r.name,
+                r.detail,
+                r.informative
+                    ? 'Informativo'
+                    : r.alert
+                        ? (r.requiresNotes ? 'Pide observación' : 'Revisar')
+                        : 'Dentro de regla',
+                r.informative ? BadgeTone.neutral : (r.alert ? BadgeTone.warning : BadgeTone.ok)),
           if (results.isEmpty)
             _rule('Campos obligatorios', 'Este formato solo valida campos obligatorios y rangos',
-                missing ? 'Revisar' : 'Dentro de regla', !missing),
+                missing ? 'Revisar' : 'Dentro de regla', missing ? BadgeTone.warning : BadgeTone.ok),
         ]),
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
           FieldCaption('Observaciones generales', required ? 'Obligatorias por regla' : 'Opcionales'),
@@ -68,7 +75,7 @@ class ClosingSection extends StatelessWidget {
     );
   }
 
-  Widget _rule(String name, String detail, String state, bool ok) => Container(
+  Widget _rule(String name, String detail, String state, BadgeTone tone) => Container(
         constraints: const BoxConstraints(minHeight: 60),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(spacing: 16, children: [
@@ -78,7 +85,7 @@ class ClosingSection extends StatelessWidget {
               Text(detail, style: appText(13, 18)),
             ]),
           ),
-          StatusBadge(state, ok ? BadgeTone.ok : BadgeTone.warning, dot: true),
+          StatusBadge(state, tone, dot: true),
         ]),
       );
 }

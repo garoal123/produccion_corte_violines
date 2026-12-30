@@ -51,6 +51,9 @@ class SyncService extends GetxService {
   /// Por qué no se pudo la última vez; vacío si salió bien.
   final problem = ''.obs;
   final lastSync = Rxn<DateTime>();
+
+  /// La última vez que se revisó la configuración; un envío solo no cuenta.
+  final lastDownload = Rxn<DateTime>();
   final syncing = false.obs;
 
   /// El reloj de la tableta no coincide con el del servidor; vacío si va bien.
@@ -95,8 +98,10 @@ class SyncService extends GetxService {
   }
 
   Future<SyncService> load() async {
-    final last = (await _store.preferences())[Pref.lastSync];
-    lastSync.value = last == null ? null : DateTime.parse(last).toLocal();
+    final saved = await _store.preferences();
+    DateTime? read(String key) => switch (saved[key]) { null => null, final v => DateTime.parse(v).toLocal() };
+    lastSync.value = read(Pref.lastSync);
+    lastDownload.value = read(Pref.lastDownload);
     await _reloadOutbox();
     return this;
   }
@@ -223,7 +228,8 @@ class SyncService extends GetxService {
       // Lo que quedó sin aplicar se vuelve a pedir completo.
       await _store.writePreference(Pref.etag, complete ? home.etag : null);
     }
-    _lastDownload = _shift.now;
+    _lastDownload = lastDownload.value = _shift.now;
+    await _store.writePreference(Pref.lastDownload, _lastDownload!.toUtc().toIso8601String());
     return '';
   }
 
@@ -319,5 +325,7 @@ class SyncService extends GetxService {
 
   Future<void> _reloadOutbox() async => outbox.value = await _store.outbox();
 
-  String get lastSyncText => switch (lastSync.value) { null => 'Nunca', final d => momentText(d, _shift.now) };
+  String get lastSyncText => _moment(lastSync.value);
+  String get lastDownloadText => _moment(lastDownload.value);
+  String _moment(DateTime? d) => d == null ? 'Nunca' : momentText(d, _shift.now);
 }

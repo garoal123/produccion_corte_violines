@@ -18,7 +18,7 @@ class ReviewSlots extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final slots = c.schedule!.slots;
+    final slots = c.visibleSlots;
     if (!c.schedule!.plan.compactSlots) {
       return Row(spacing: 8, children: [for (final s in slots) Expanded(child: _slot(s))]);
     }
@@ -40,9 +40,10 @@ class ReviewSlots extends StatelessWidget {
       SlotState.alert => (AppColors.warning, AppColors.warningSoft, '!'),
       SlotState.missed => (AppColors.error, AppColors.errorSoft, '–'),
       SlotState.current => (AppColors.navy, AppColors.card, '•'),
-      SlotState.pending || SlotState.idle => (AppColors.ink, AppColors.card, '–'),
+      SlotState.idle => (AppColors.closed, AppColors.closedSoft, '–'),
+      SlotState.pending => (AppColors.ink, AppColors.card, '–'),
     };
-    final text = state == SlotState.pending && plan.unitsOptional ? 'Sin limpiar' : state.label;
+    final text = c.slotText(slot);
     return Tappable(
       key: ValueKey('slot-${slot.id}'),
       onTap: () => c.openSlot(slot),
@@ -51,7 +52,7 @@ class ReviewSlots extends StatelessWidget {
       radius: 10,
       minHeight: compact ? 46 : 52,
       color: bg,
-      dashed: (state == SlotState.pending || state == SlotState.idle) && !current,
+      dashed: state == SlotState.pending && !current,
       border: BorderSide(
         color: current ? AppColors.violet : (bg == AppColors.card ? AppColors.borderStrong : bg),
         width: 2,
@@ -87,16 +88,30 @@ class SectionTabs extends StatelessWidget {
       padding: const EdgeInsets.all(6),
       decoration:
           BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(14), boxShadow: AppShadows.card),
-      child: Row(spacing: 8, children: [
-        for (final s in c.sections)
-          Expanded(child: _tab(s, errors.where((e) => e.sectionId == s.id).length)),
-      ]),
+      child: LayoutBuilder(builder: (context, box) {
+        final n = c.sections.length;
+        // Con cinco a 1024, «Desperdicio» solo cabe entera sin la marca al lado.
+        final narrow = (box.maxWidth - 8 * (n - 1)) / n < 140;
+        return Row(spacing: 8, children: [
+          for (final s in c.sections)
+            Expanded(child: _tab(s, errors.where((e) => e.sectionId == s.id).length, narrow)),
+        ]);
+      }),
     );
   }
 
-  Widget _tab(FormatSection s, int errors) {
+  Widget _tab(FormatSection s, int errors, bool narrow) {
     final on = s.id == c.sectionId;
     final (text, state, badge) = _progress(s, errors);
+    final name = Text(s.name,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: narrow ? TextAlign.center : null,
+        style: appText(15, 20, weight: w700, color: on ? Colors.white : AppColors.navy));
+    final progress = Text(text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: appText(12, 16, weight: w600, color: on ? AppColors.inkNav : AppColors.ink));
     return Tappable(
       key: ValueKey('tab-${s.id}'),
       onTap: () => c.openSection(s.id),
@@ -104,22 +119,24 @@ class SectionTabs extends StatelessWidget {
       radius: 10,
       minHeight: 56,
       color: on ? AppColors.navy : Colors.transparent,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 8, children: [
-        _badge(state, badge),
-        Flexible(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(s.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: appText(15, 20, weight: w700, color: on ? Colors.white : AppColors.navy)),
-            Text(text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: appText(12, 16, weight: w600, color: on ? AppColors.inkNav : AppColors.ink)),
-          ]),
-        ),
-      ]),
+      padding: narrow ? const EdgeInsets.all(4) : const EdgeInsets.symmetric(horizontal: 8),
+      child: narrow
+          ? Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 2, children: [
+              name,
+              Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 4, children: [
+                _badge(state, badge),
+                Flexible(child: progress),
+              ]),
+            ])
+          : Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 8, children: [
+              _badge(state, badge),
+              Flexible(
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [name, progress]),
+              ),
+            ]),
     );
   }
 
@@ -186,6 +203,16 @@ class SectionTabs extends StatelessWidget {
       case SectionType.catalogKeys:
         final n = s.catalogs.fold(0, (sum, id) => sum + (r.keys[id]?.length ?? 0));
         return (n == 0 ? 'Sin claves' : '$n clave${n == 1 ? '' : 's'}', pick(open: false, alert: false), '$errors');
+      case SectionType.table:
+        final rows = c.rowsOf(s), row = s.rowNoun!;
+        final open = rows.isEmpty && !s.canBeEmpty
+            ? 1
+            : rows.fold(0, (n, x) => n + c.checker.columnsOf(s, x).where((f) => f.required && x.value(f.id).trim().isEmpty).length);
+        return (
+          rows.isEmpty ? 'Sin ${row.plural.toLowerCase()}' : row.count(rows.length),
+          pick(open: open > 0, alert: false),
+          '${errors > 0 ? errors : open}',
+        );
       case SectionType.closing:
         final n = c.checker.evaluate(r, c.saved).where((x) => x.alert).length;
         return (

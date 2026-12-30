@@ -180,7 +180,7 @@ class StatusBadge extends StatelessWidget {
 
 /// Tarjeta blanca con título, ayuda y algo a la derecha.
 class Panel extends StatelessWidget {
-  const Panel({super.key, required this.title, required this.subtitle, required this.children, this.trailing,
+  const Panel({super.key, required this.title, this.subtitle = '', required this.children, this.trailing,
       this.wrapTrailing = false});
   final String title;
   final String subtitle;
@@ -201,7 +201,7 @@ class Panel extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
                   Text(title, style: appText(20, 26, weight: w700, color: AppColors.navy)),
-                  Text(subtitle, style: appText(14, 24)),
+                  if (subtitle.isNotEmpty) Text(subtitle, style: appText(14, 24)),
                 ]),
               ),
               if (!wrapTrailing) ?trailing,

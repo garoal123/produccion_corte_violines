@@ -15,9 +15,12 @@ abstract final class Pref {
   static const server = 'server';
   static const configurationVersion = 'configuration_version';
   static const lastSync = 'last_sync';
+  static const lastDownload = 'last_download';
 
   /// Versión de lo último que se bajó, y lo que comparten las tabletas.
-  static const etag = 'etag';
+  /// Cambia el número cuando `home_adapter.dart` traduzca distinto: así una
+  /// tableta actualizada vuelve a bajar todo en vez de recibir un 304.
+  static const etag = 'etag_3';
   static const shared = 'shared';
   static const workCenter = 'work_center';
   static const keyboardSide = 'keyboard_side';
@@ -190,6 +193,7 @@ class LocalStore {
         folio: r.folio,
         closedAt: r.closedAt?.toLocal(),
         adopted: r.adopted,
+        openedFor: r.equipment,
       );
 
   void startRun(ShiftRun run) {
@@ -203,6 +207,7 @@ class LocalStore {
       startedAt: run.startedAt,
       folio: Value(run.folio),
       adopted: Value(run.adopted),
+      equipment: Value(run.openedFor),
     );
     writes.add(() => db.into(db.shiftRuns).insert(row));
   }
@@ -311,6 +316,7 @@ class LocalStore {
             folio: Value(run.folio),
             closedAt: Value(run.closedAt),
             adopted: Value(run.adopted),
+            equipment: Value(run.openedFor),
           ));
       for (final r in records) {
         await db.into(db.savedRecords).insertOnConflictUpdate(SavedRecordsCompanion.insert(

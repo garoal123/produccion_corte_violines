@@ -52,6 +52,7 @@ class ShiftRun {
     this.closedAt,
     this.folio,
     this.adopted = false,
+    this.openedFor = '',
   });
 
   final String id;
@@ -74,6 +75,13 @@ class ShiftRun {
 
   /// Lo abrió otra tableta y en esta todavía no se captura nada.
   bool adopted;
+
+  /// El equipo con el que se abrió, en los formatos con un turno por equipo.
+  final String openedFor;
+
+  /// De qué equipo es, en los formatos con un turno por equipo.
+  String get equipment =>
+      openedFor.isNotEmpty ? openedFor : records.firstOrNull?.equipment ?? (draft ?? correction)?.record.equipment ?? '';
 
   final List<CaptureRecord> records = [];
 

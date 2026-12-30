@@ -783,6 +783,18 @@ class $ShiftRunsTable extends ShiftRuns
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _equipmentMeta = const VerificationMeta(
+    'equipment',
+  );
+  @override
+  late final GeneratedColumn<String> equipment = GeneratedColumn<String>(
+    'equipment',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -797,6 +809,7 @@ class $ShiftRunsTable extends ShiftRuns
     folio,
     closedAt,
     adopted,
+    equipment,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -899,6 +912,12 @@ class $ShiftRunsTable extends ShiftRuns
         adopted.isAcceptableOrUnknown(data['adopted']!, _adoptedMeta),
       );
     }
+    if (data.containsKey('equipment')) {
+      context.handle(
+        _equipmentMeta,
+        equipment.isAcceptableOrUnknown(data['equipment']!, _equipmentMeta),
+      );
+    }
     return context;
   }
 
@@ -906,7 +925,7 @@ class $ShiftRunsTable extends ShiftRuns
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
   List<Set<GeneratedColumn>> get uniqueKeys => [
-    {workCenterId, formatId, shiftDate, shiftId},
+    {workCenterId, formatId, shiftDate, shiftId, equipment},
   ];
   @override
   ShiftRunRow map(Map<String, dynamic> data, {String? tablePrefix}) {
@@ -960,6 +979,10 @@ class $ShiftRunsTable extends ShiftRuns
         DriftSqlType.bool,
         data['${effectivePrefix}adopted'],
       )!,
+      equipment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}equipment'],
+      )!,
     );
   }
 
@@ -992,6 +1015,10 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
 
   /// Lo abrió otra tableta y en esta no se ha capturado nada.
   final bool adopted;
+
+  /// De qué equipo es, en los formatos con un turno por equipo; vacío en los
+  /// demás.
+  final String equipment;
   const ShiftRunRow({
     required this.id,
     required this.workCenterId,
@@ -1005,6 +1032,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
     this.folio,
     this.closedAt,
     required this.adopted,
+    required this.equipment,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1029,6 +1057,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
       map['closed_at'] = Variable<DateTime>(closedAt);
     }
     map['adopted'] = Variable<bool>(adopted);
+    map['equipment'] = Variable<String>(equipment);
     return map;
   }
 
@@ -1054,6 +1083,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
           ? const Value.absent()
           : Value(closedAt),
       adopted: Value(adopted),
+      equipment: Value(equipment),
     );
   }
 
@@ -1077,6 +1107,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
       folio: serializer.fromJson<String?>(json['folio']),
       closedAt: serializer.fromJson<DateTime?>(json['closedAt']),
       adopted: serializer.fromJson<bool>(json['adopted']),
+      equipment: serializer.fromJson<String>(json['equipment']),
     );
   }
   @override
@@ -1095,6 +1126,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
       'folio': serializer.toJson<String?>(folio),
       'closedAt': serializer.toJson<DateTime?>(closedAt),
       'adopted': serializer.toJson<bool>(adopted),
+      'equipment': serializer.toJson<String>(equipment),
     };
   }
 
@@ -1111,6 +1143,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
     Value<String?> folio = const Value.absent(),
     Value<DateTime?> closedAt = const Value.absent(),
     bool? adopted,
+    String? equipment,
   }) => ShiftRunRow(
     id: id ?? this.id,
     workCenterId: workCenterId ?? this.workCenterId,
@@ -1124,6 +1157,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
     folio: folio.present ? folio.value : this.folio,
     closedAt: closedAt.present ? closedAt.value : this.closedAt,
     adopted: adopted ?? this.adopted,
+    equipment: equipment ?? this.equipment,
   );
   ShiftRunRow copyWithCompanion(ShiftRunsCompanion data) {
     return ShiftRunRow(
@@ -1147,6 +1181,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
       folio: data.folio.present ? data.folio.value : this.folio,
       closedAt: data.closedAt.present ? data.closedAt.value : this.closedAt,
       adopted: data.adopted.present ? data.adopted.value : this.adopted,
+      equipment: data.equipment.present ? data.equipment.value : this.equipment,
     );
   }
 
@@ -1164,7 +1199,8 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
           ..write('finishedBy: $finishedBy, ')
           ..write('folio: $folio, ')
           ..write('closedAt: $closedAt, ')
-          ..write('adopted: $adopted')
+          ..write('adopted: $adopted, ')
+          ..write('equipment: $equipment')
           ..write(')'))
         .toString();
   }
@@ -1183,6 +1219,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
     folio,
     closedAt,
     adopted,
+    equipment,
   );
   @override
   bool operator ==(Object other) =>
@@ -1199,7 +1236,8 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
           other.finishedBy == this.finishedBy &&
           other.folio == this.folio &&
           other.closedAt == this.closedAt &&
-          other.adopted == this.adopted);
+          other.adopted == this.adopted &&
+          other.equipment == this.equipment);
 }
 
 class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
@@ -1215,6 +1253,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
   final Value<String?> folio;
   final Value<DateTime?> closedAt;
   final Value<bool> adopted;
+  final Value<String> equipment;
   final Value<int> rowid;
   const ShiftRunsCompanion({
     this.id = const Value.absent(),
@@ -1229,6 +1268,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
     this.folio = const Value.absent(),
     this.closedAt = const Value.absent(),
     this.adopted = const Value.absent(),
+    this.equipment = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ShiftRunsCompanion.insert({
@@ -1244,6 +1284,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
     this.folio = const Value.absent(),
     this.closedAt = const Value.absent(),
     this.adopted = const Value.absent(),
+    this.equipment = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        workCenterId = Value(workCenterId),
@@ -1265,6 +1306,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
     Expression<String>? folio,
     Expression<DateTime>? closedAt,
     Expression<bool>? adopted,
+    Expression<String>? equipment,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1281,6 +1323,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
       if (folio != null) 'folio': folio,
       if (closedAt != null) 'closed_at': closedAt,
       if (adopted != null) 'adopted': adopted,
+      if (equipment != null) 'equipment': equipment,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1298,6 +1341,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
     Value<String?>? folio,
     Value<DateTime?>? closedAt,
     Value<bool>? adopted,
+    Value<String>? equipment,
     Value<int>? rowid,
   }) {
     return ShiftRunsCompanion(
@@ -1313,6 +1357,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
       folio: folio ?? this.folio,
       closedAt: closedAt ?? this.closedAt,
       adopted: adopted ?? this.adopted,
+      equipment: equipment ?? this.equipment,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1358,6 +1403,9 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
     if (adopted.present) {
       map['adopted'] = Variable<bool>(adopted.value);
     }
+    if (equipment.present) {
+      map['equipment'] = Variable<String>(equipment.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1379,6 +1427,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
           ..write('folio: $folio, ')
           ..write('closedAt: $closedAt, ')
           ..write('adopted: $adopted, ')
+          ..write('equipment: $equipment, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4391,6 +4440,7 @@ typedef $$ShiftRunsTableCreateCompanionBuilder = ShiftRunsCompanion Function({
   Value<String?> folio,
   Value<DateTime?> closedAt,
   Value<bool> adopted,
+  Value<String> equipment,
   Value<int> rowid,
 });
 typedef $$ShiftRunsTableUpdateCompanionBuilder = ShiftRunsCompanion Function({
@@ -4406,6 +4456,7 @@ typedef $$ShiftRunsTableUpdateCompanionBuilder = ShiftRunsCompanion Function({
   Value<String?> folio,
   Value<DateTime?> closedAt,
   Value<bool> adopted,
+  Value<String> equipment,
   Value<int> rowid,
 });
 
@@ -4551,6 +4602,11 @@ class $$ShiftRunsTableFilterComposer
 
   ColumnFilters<bool> get adopted => $composableBuilder(
     column: $table.adopted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get equipment => $composableBuilder(
+    column: $table.equipment,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4717,6 +4773,11 @@ class $$ShiftRunsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get equipment => $composableBuilder(
+    column: $table.equipment,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ConfigurationsTableOrderingComposer get configurationVersion {
     final $$ConfigurationsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -4788,6 +4849,9 @@ class $$ShiftRunsTableAnnotationComposer
 
   GeneratedColumn<bool> get adopted =>
       $composableBuilder(column: $table.adopted, builder: (column) => column);
+
+  GeneratedColumn<String> get equipment =>
+      $composableBuilder(column: $table.equipment, builder: (column) => column);
 
   $$ConfigurationsTableAnnotationComposer get configurationVersion {
     final $$ConfigurationsTableAnnotationComposer composer = $composerBuilder(
@@ -4933,6 +4997,7 @@ class $$ShiftRunsTableTableManager
                 Value<String?> folio = const Value.absent(),
                 Value<DateTime?> closedAt = const Value.absent(),
                 Value<bool> adopted = const Value.absent(),
+                Value<String> equipment = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ShiftRunsCompanion(
                 id: id,
@@ -4947,6 +5012,7 @@ class $$ShiftRunsTableTableManager
                 folio: folio,
                 closedAt: closedAt,
                 adopted: adopted,
+                equipment: equipment,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4963,6 +5029,7 @@ class $$ShiftRunsTableTableManager
                 Value<String?> folio = const Value.absent(),
                 Value<DateTime?> closedAt = const Value.absent(),
                 Value<bool> adopted = const Value.absent(),
+                Value<String> equipment = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ShiftRunsCompanion.insert(
                 id: id,
@@ -4977,6 +5044,7 @@ class $$ShiftRunsTableTableManager
                 folio: folio,
                 closedAt: closedAt,
                 adopted: adopted,
+                equipment: equipment,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

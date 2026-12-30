@@ -796,7 +796,8 @@
         "singular": "Kit",
         "plural": "Kits",
         "feminine": false,
-        "name_field": "kit_folio"
+        "name_field": "kit_folio",
+        "number_field": "kit_number"
       },
       "link": {
         "format": "kit_safety",

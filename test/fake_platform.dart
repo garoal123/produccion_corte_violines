@@ -71,6 +71,11 @@ class FakePlatform {
         {'status': status, 'number': 1, 'run': {'client_id': run, 'folio': folios[run], 'status': 'abierta'}};
     if (known && !update) return ok('duplicate');
     if (!known && update) return _reject('record_not_found', 'El registro no ha llegado.');
+    final format = formats.where((f) => f['id'] == o['format'] && f['center'] == o['center']).firstOrNull;
+    if (format?['run_per_equipment'] == true &&
+        records.values.any((r) => (r['run'] as Json)['client_id'] == run && r['equipment'] != o['equipment'])) {
+      return _reject('invalid', 'Ese turno es de otro equipo: cada equipo, módulo o línea lleva el suyo.');
+    }
     if (closed.contains(run)) return _reject('run_closed', 'El turno ${folios[run]} ya está cerrado.');
     final users = ((home['users'] as Json)['entries'] as List).cast<Json>();
     if (!users.any((u) => u['hash'] == o['user_hash'])) return _reject('user_not_allowed', 'Vuelve a entrar.');
@@ -94,12 +99,30 @@ class FakePlatform {
     if (dispositions.isNotEmpty && disposition == null) return _reject('missing_fields', 'Disposición');
     final values = o['values'] as Json, order = o['order_values'] as Json, keys = o['keys'] as Json;
     if (disposition?['without_capture'] == true) {
-      return values.isEmpty && keys.isEmpty ? null : _reject('invalid', 'Sin captura no lleva datos.');
+      return values.isEmpty && keys.isEmpty && (o['tables'] as Json? ?? const {}).isEmpty ? null : _reject('invalid', 'Sin captura no lleva datos.');
     }
     final start = o['identifier'] == 'Revisión de inicio';
     if (f['capture_unit'] != 'libre' && o['identifier'] == '') return _reject('missing_fields', 'identifier');
     final missing = <String>[], errors = <Json>[], known = <String>{};
     for (final s in (f['sections'] as List).cast<Json>()) {
+      if (s['type'] == 'tabla') {
+        final rows = ((o['tables'] as Json? ?? const {})[s['id']] as List? ?? const []).cast<Json>();
+        if (rows.isEmpty && s['can_be_empty'] != true) missing.add(s['name'] as String);
+        for (final (i, row) in rows.indexed) {
+          final d = dispositions.where((d) => d['id'] == row['disposition']).firstOrNull;
+          final label = '${s['row_name']} ${i + 1}';
+          if (s['row_disposition'] == true && d == null) missing.add('$label: Disposición');
+          for (final x in (s['fields'] as List).cast<Json>()) {
+            final v = (row['values'] as Json)[x['id']], idle = d?['without_capture'] == true;
+            if (v == null) {
+              if (x['is_required'] == true && (!idle || x['carry_over'] == true)) missing.add('$label: ${x['name']}');
+            } else if (!_valid(x, v as String, const [])) {
+              errors.add({'field': 'tables.${s['id']}.$i.values.${x['id']}', 'message': '$label: no es válido.'});
+            }
+          }
+        }
+        continue;
+      }
       final fields = [
         for (final x in (s['fields'] as List).cast<Json>())
           if ((x['applies_to'] as List).isEmpty || (x['applies_to'] as List).contains(o['equipment'])) x,

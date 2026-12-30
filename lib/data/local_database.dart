@@ -54,12 +54,16 @@ class ShiftRuns extends Table {
   /// Lo abrió otra tableta y en esta no se ha capturado nada.
   BoolColumn get adopted => boolean().withDefault(const Constant(false))();
 
+  /// De qué equipo es, en los formatos con un turno por equipo; vacío en los
+  /// demás.
+  TextColumn get equipment => text().withDefault(const Constant(''))();
+
   @override
   Set<Column> get primaryKey => {id};
 
   @override
   List<Set<Column>> get uniqueKeys => [
-        {workCenterId, formatId, shiftDate, shiftId},
+        {workCenterId, formatId, shiftDate, shiftId, equipment},
       ];
 }
 
@@ -199,14 +203,21 @@ class LocalDatabase extends _$LocalDatabase {
       );
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        // La versión 1 (hasta la 0.5.1) solo trabajó con el servidor simulado:
-        // sus turnos son de ejemplo. Se conservan los datos de la tableta.
         onUpgrade: (m, from, to) async {
+          // Sin esto, rehacer una tabla borraría en cascada lo que depende de ella.
           await customStatement('PRAGMA foreign_keys = OFF');
+          if (from >= 2) {
+            // La 3 permite un turno por equipo. Los turnos de la 2 son reales y
+            // pueden estar sin enviar: se copian completos.
+            await m.alterTable(TableMigration(shiftRuns, newColumns: [shiftRuns.equipment]));
+            return;
+          }
+          // La versión 1 (hasta la 0.5.1) solo trabajó con el servidor simulado:
+          // sus turnos son de ejemplo. Se conservan los datos de la tableta.
           for (final t in [
             'outbox_entries', 'drafts', 'saved_records', 'shift_runs', 'configurations', //
             'authorized_users', 'order_memories', 'sap_memories', 'learned_sap_codes',

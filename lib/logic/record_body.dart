@@ -23,6 +23,7 @@ class RecordBody {
   Json encode(CaptureRecord r, List<CaptureRecord> saved, {required String userHash}) {
     final idle = checker.isIdle(r);
     final values = <String, String>{}, order = <String, String>{}, keys = <String, List<Json>>{};
+    final tables = <String, List<Json>>{};
     void put(Map<String, String> to, String id, String? v) {
       if (v != null && v.trim().isNotEmpty) to[id] = v.trim();
     }
@@ -34,6 +35,10 @@ class RecordBody {
       for (final s in format.sectionsOf(r)) {
         final from = _sourceOf(s, r, saved);
         if (from == null) continue;
+        if (s.type == SectionType.table) {
+          tables[s.id] = [for (final row in from.tables[s.id] ?? const <RecordRow>[]) _row(s, row, put)];
+          continue;
+        }
         for (final f in s.fields) {
           switch (s.type) {
             case SectionType.points:
@@ -68,7 +73,8 @@ class RecordBody {
       'values': values,
       'order_values': order,
       'keys': keys,
-      'disposition': _disposition(r)?.id,
+      if (format.sections.any((s) => s.type == SectionType.table)) 'tables': tables,
+      'disposition': _disposition(r.disposition)?.id,
       'observations': r.notes.trim(),
       'alerts': [for (final x in alerts) ...x.alerts],
       'alert_fields': {for (final x in alerts) ...x.alertFields}.toList(),
@@ -76,8 +82,17 @@ class RecordBody {
     };
   }
 
-  Disposition? _disposition(CaptureRecord r) =>
-      format.dispositions.where((d) => d.label == r.disposition).firstOrNull ?? format.dispositions.firstOrNull;
+  Json _row(FormatSection s, RecordRow row, void Function(Map<String, String>, String, String?) put) {
+    final values = <String, String>{};
+    for (final f in checker.columnsOf(s, row)) {
+      put(values, f.id, row.value(f.id));
+    }
+    return {'values': values, if (s.rowDisposition) 'disposition': _disposition(row.disposition)?.id};
+  }
+
+  Disposition? _disposition(String label) =>
+      format.dispositions.where((d) => d.label == label).firstOrNull ?? format.dispositions.firstOrNull;
+  String _dispositionLabel(dynamic id) => format.dispositions.where((d) => d.id == id).firstOrNull?.label ?? '';
 
   /// De qué registro sale una sección. Lo que se llena una vez por turno o por
   /// orden se manda en cada registro, copiado de donde se llenó; lo semanal,
@@ -95,6 +110,7 @@ class RecordBody {
     final plan = format.inspection, noun = format.noun.singular;
     if (plan == null) return '';
     if (plan.unitField case final field?) return '$noun ${r.value(field)}'.trim();
+    if (plan.machines.isNotEmpty) return _schedule!.label(r.slot);
     if (plan.byUnit) return plan.numbered ? '${plan.unitPrefix}${r.slot}' : r.slot;
     return _review(r.slot);
   }
@@ -125,16 +141,25 @@ class RecordBody {
       ..notes = j['observations'] as String? ?? ''
       ..capturedBy = user?['full_name'] as String? ?? ''
       ..capturedById = '${user?['id'] ?? ''}'
-      ..disposition = format.dispositions.where((d) => d.id == j['disposition']).firstOrNull?.label ?? ''
+      ..disposition = _dispositionLabel(j['disposition'])
       ..label = j['label'] == null
           ? null
           : RollLabel.fromJson({for (final e in (j['label'] as Json).entries) e.key: '${e.value ?? ''}'});
     r.specification.addAll((j['order_values'] as Json? ?? const {}).cast());
     for (final h in format.header) {
       if (h.editable) r.header[h.id] = values[h.id] ?? '';
+      if (h.source == HeaderSource.group) r.group = values[h.id] ?? '';
     }
     final amounts = j['keys'] as Json? ?? const {}, answers = format.answers;
+    final tables = j['tables'] as Json? ?? const {};
     for (final s in format.sections) {
+      if (s.type == SectionType.table) {
+        r.tables[s.id] = [
+          for (final x in (tables[s.id] as List? ?? const []).cast<Json>())
+            RecordRow(disposition: _dispositionLabel(x['disposition']))..values.addAll((x['values'] as Json).cast()),
+        ];
+        continue;
+      }
       for (final f in s.fields) {
         final v = values[f.id];
         if (v == null) continue;
@@ -162,6 +187,7 @@ class RecordBody {
     if (plan == null) return '';
     if (plan.unitField != null) return identifier.split(' ').last;
     if (plan.unitsAreEquipment) return equipment;
+    if (plan.machines.isNotEmpty) return ReviewSlot.machineId(equipment, identifier);
     if (plan.byUnit) {
       return plan.numbered && identifier.startsWith(plan.unitPrefix)
           ? identifier.substring(plan.unitPrefix.length)

@@ -8,19 +8,31 @@ const initialSlotId = 'initial';
 
 /// Franja de revisión dentro del turno.
 class ReviewSlot {
-  const ReviewSlot(this.id, this.minutes, this.label);
+  const ReviewSlot(this.id, this.minutes, this.label, {this.equipment = ''});
   final String id;
 
   /// Minutos desde la medianoche del día en que empezó el turno; null si la
   /// franja es una unidad.
   final int? minutes;
   final String label;
+
+  /// La línea o el módulo de la máquina; vacío si la franja no es una máquina.
+  final String equipment;
+
+  /// «Máquina 1» se repite en cada línea.
+  static String machineId(String equipment, String machine) => '$equipment · $machine';
 }
 
 /// Reparte el turno en revisiones según la frecuencia configurada, o en una
 /// captura por unidad. Vacía si las unidades no se conocen de antemano.
 List<ReviewSlot> buildSlots(InspectionPlan plan, Shift shift) {
-  if (plan.byUnit) return [for (final u in plan.units) ReviewSlot(u, null, u)];
+  if (plan.byUnit) {
+    return [
+      for (final u in plan.units) ReviewSlot(u, null, u),
+      for (final MapEntry(key: line, value: machines) in plan.machines.entries)
+        for (final m in machines) ReviewSlot(ReviewSlot.machineId(line, m), null, m, equipment: line),
+    ];
+  }
   final start = parseTime(shift.start)!;
   var end = parseTime(shift.end)!;
   if (end <= start) end += 1440;
@@ -79,16 +91,25 @@ class InspectionSchedule {
   String label(String slotId) => slots.where((s) => s.id == slotId).firstOrNull?.label ?? 'extra';
 
   /// La siguiente franja libre después de la última revisión guardada. Por
-  /// unidad, la primera que falte. Vacía si ya no quedan.
-  String nextSlot(List<CaptureRecord> saved) {
+  /// unidad, la primera que falte, de preferencia en la línea [equipment].
+  /// Vacía si ya no quedan.
+  String nextSlot(List<CaptureRecord> saved, {String equipment = ''}) {
     if (plan.unitField != null) return '${saved.length + 1}';
     final used = {for (final r in saved) r.slot};
     final free = [for (final s in slots) if (!used.contains(s.id)) s];
     if (free.isEmpty) return '';
-    if (format.byUnit) return free.first.id;
+    if (format.byUnit) return (free.where((s) => s.equipment == equipment).firstOrNull ?? free.first).id;
     final last = saved.isEmpty ? -1 : position(saved.last.slot);
     return (free.where((s) => position(s.id) > last).firstOrNull ?? free.first).id;
   }
+
+  /// Las franjas sin capturar; de las máquinas, solo las de líneas empezadas.
+  List<ReviewSlot> open(List<CaptureRecord> saved) => [
+        for (final s in slots)
+          if (!saved.any((r) => r.slot == s.id) &&
+              (s.equipment.isEmpty || saved.any((r) => r.equipment == s.equipment)))
+            s,
+      ];
 
   /// Sin producción: la revisión se guarda sin captura.
   bool isIdle(CaptureRecord r) => format.dispositions.any((d) => d.label == r.disposition && !d.captures);

@@ -23,6 +23,10 @@ import 'package:production_capture/sync/production_api.dart' show HomeData;
 ///
 /// Las pantallas leen de memoria y cada cambio pasa al momento a la base local
 /// ([LocalStore]). Aquí no se usa la red: de eso se encarga `SyncService`.
+/// Lo que dice el formato por hora de una máquina: [disposition] vacía si
+/// trabajó, y en cuántas de las [hours] paró (null si no se sabe).
+typedef MachineStatus = ({String disposition, int? idle, int hours});
+
 class ShiftService extends GetxService {
   ShiftService(this.store, {DateTime Function()? clock, this.matchPayroll = findByPayroll})
       : _clock = clock ?? DateTime.now;
@@ -52,6 +56,12 @@ class ShiftService extends GetxService {
   final workCenterId = ''.obs;
   final keyboardOnLeft = true.obs;
 
+  /// El equipo o la línea que se eligió en el inicio; vacío, todos.
+  final equipment = ''.obs;
+
+  /// El del turno que está en la pantalla de captura.
+  String _openEquipment = '';
+
   /// Cambia cada vez que se guarda, se corrige o se termina algo.
   final revision = 0.obs;
 
@@ -60,7 +70,7 @@ class ShiftService extends GetxService {
 
   /// Lo que comparten las tabletas: secciones semanales y registros de formatos
   /// vinculados.
-  List<Json> _weekly = const [], _linked = const [];
+  List<Json> _weekly = const [], _linked = const [], _interpreted = const [];
 
   /// Turnos de la última semana y los que siguen abiertos.
   final List<ShiftRun> _runs = [];
@@ -130,12 +140,17 @@ class ShiftService extends GetxService {
     final shared = text == null ? const <String, dynamic>{} : jsonDecode(text) as Json;
     _weekly = (shared['weekly'] as List? ?? const []).cast();
     _linked = (shared['linked'] as List? ?? const []).cast();
+    _interpreted = (shared['interpreted'] as List? ?? const []).cast();
   }
 
   /// Guarda lo que trajo `home/` de las demás tabletas. false si algo no se
   /// pudo aplicar todavía, porque ese turno está abierto en la pantalla.
   Future<bool> applyShared(HomeData home) async {
-    final shared = jsonEncode({'weekly': home.weeklyCaptures, 'linked': home.linkedCaptures});
+    final shared = jsonEncode({
+      'weekly': home.weeklyCaptures,
+      'linked': home.linkedCaptures,
+      'interpreted': home.interpretedDispositions,
+    });
     await store.writePreference(Pref.shared, shared);
     _readShared(shared);
     // Lo que falta por enviar es más nuevo que lo que sabe la plataforma.
@@ -175,7 +190,10 @@ class ShiftService extends GetxService {
       final format = configuration.formats.where((f) => f.id == formatKey(j['format'], center)).firstOrNull;
       if (!open || format == null || records.isEmpty) return true;
       if (j['shift'] != p.shift.id || j['shift_date'] != dayKey(p.date)) return true;
-      final own = _runs.where((r) => r.workCenterId == center && r.formatId == format.id);
+      final own = _runs.where((r) =>
+          r.workCenterId == center &&
+          r.formatId == format.id &&
+          (!format.runPerEquipment || r.equipment == records.first['equipment']));
       if (own.any((r) => _isOpen(r) || (r.shiftId == p.shift.id && r.dateKey == dayKey(p.date)))) return true;
       run = ShiftRun(
         id: id,
@@ -186,6 +204,7 @@ class ShiftService extends GetxService {
         configurationVersion: configuration.version,
         startedAt: DateTime.parse(records.first['captured_at'] as String).toLocal(),
         adopted: true,
+        openedFor: format.runPerEquipment ? records.first['equipment'] as String : '',
       );
     } else if (openFormat != null && run.formatId == openFormat!.id && run.workCenterId == workCenterId.value) {
       return false;
@@ -258,6 +277,7 @@ class ShiftService extends GetxService {
   WorkCenter get workCenter => configuration.workCenters.firstWhere((c) => c.id == workCenterId.value);
 
   void selectWorkCenter(String id) {
+    equipment.value = '';
     workCenterId.value = id;
     store.setPreference(Pref.workCenter, id);
   }
@@ -306,12 +326,32 @@ class ShiftService extends GetxService {
 
   /// El turno del formato: el que sigue abierto, aunque sea de un turno
   /// anterior, o el de ahora si ya se terminó.
-  ShiftRun? runOf(CaptureFormat f) {
-    final own = _runs.where((r) => r.workCenterId == workCenterId.value && r.formatId == f.id);
+  /// Con un turno por equipo, el de [of] o el de [equipmentInUse].
+  ShiftRun? runOf(CaptureFormat f, {String? of}) {
+    final only = f.runPerEquipment ? of ?? equipmentInUse(f) : null;
+    final own = _runs.where((r) =>
+        r.workCenterId == workCenterId.value && r.formatId == f.id && (only == null || r.equipment == only));
     final open = own.where(_isOpen).firstOrNull;
     if (open != null) return open;
     final p = _present;
     return own.where((r) => r.shiftId == p.shift.id && r.dateKey == dayKey(p.date)).firstOrNull;
+  }
+
+  /// El equipo con el que se abre un formato: el que está en captura o el
+  /// elegido en el inicio. Sin elegir, con un turno por equipo, primero el que
+  /// quedó abierto y luego el primero que falte por terminar.
+  String equipmentInUse(CaptureFormat f) {
+    if (openFormat?.id == f.id && _openEquipment.isNotEmpty) return _openEquipment;
+    final options = equipmentFor(f);
+    if (options.contains(equipment.value)) return equipment.value;
+    if (!f.runPerEquipment) return options.first;
+    final open = [
+      for (final r in _runs)
+        if (r.workCenterId == workCenterId.value && r.formatId == f.id && _isOpen(r) && options.contains(r.equipment)) r,
+    ]..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+    return open.firstOrNull?.equipment ??
+        options.where((e) => !(runOf(f, of: e)?.isFinished ?? false)).firstOrNull ??
+        options.first;
   }
 
   Shift shiftOf(CaptureFormat f) {
@@ -331,6 +371,7 @@ class ShiftService extends GetxService {
   /// Abre la captura de un formato; si no tiene turno, lo empieza con la
   /// configuración vigente.
   void openCapture(CaptureFormat f) {
+    final equipment = f.runPerEquipment ? equipmentInUse(f) : '';
     var run = runOf(f);
     if (run == null) {
       final p = _present;
@@ -342,12 +383,15 @@ class ShiftService extends GetxService {
         date: p.date,
         configurationVersion: configuration.version,
         startedAt: now,
+        openedFor: equipment,
       );
       _runs.add(run);
       store.startRun(run);
     }
     openFormat = _formatOf(run);
-    store.setPreference(Pref.openCapture, '${workCenterId.value}:${f.id}');
+    _openEquipment = equipment;
+    store.setPreference(
+        Pref.openCapture, [workCenterId.value, f.id, if (equipment.isNotEmpty) equipment].join(':'));
   }
 
   /// Sale de la captura. Un turno sin nada capturado no cuenta como iniciado.
@@ -355,6 +399,7 @@ class ShiftService extends GetxService {
     final run = runOf(f);
     if (run != null && !run.isFinished && run.isEmpty && run.folio == null) _discard(run);
     openFormat = null;
+    _openEquipment = '';
     store.setPreference(Pref.openCapture, null);
     revision.value++;
   }
@@ -371,10 +416,15 @@ class ShiftService extends GetxService {
     if (parts == null) return null;
     store.setPreference(Pref.openCapture, null);
     final run = _runs
-        .where((r) => !r.isFinished && r.workCenterId == parts.first && r.formatId == parts.last)
+        .where((r) =>
+            !r.isFinished &&
+            r.workCenterId == parts.first &&
+            r.formatId == parts[1] &&
+            (parts.length < 3 || r.equipment == parts[2]))
         .firstOrNull;
     if (run == null || !configuration.workCenters.any((c) => c.id == run.workCenterId)) return null;
     workCenterId.value = run.workCenterId;
+    if (parts.length > 2) equipment.value = parts[2];
     return _formatOf(run);
   }
 
@@ -406,15 +456,51 @@ class ShiftService extends GetxService {
     ];
   }
 
-  /// Toma los datos del formato vinculado, aunque sea de otro centro.
-  bool fillLinked(CaptureFormat f, CaptureRecord record) {
-    final other = configurationOf(f).formats.where((x) => x.id == f.link?.formatId && x.active).firstOrNull;
-    if (other == null) return false;
-    final own = {...recordsOf(f), ..._recent(f, center: workCenterId.value)};
-    return fillFromLink(f, record, own.toList(), other, [..._recent(other), ..._linkedFrom(other)]);
+  /// Toma los datos del formato vinculado, aunque sea de otro centro: los de
+  /// [source] o los del primero que falte. Regresa false si no queda ninguno.
+  bool fillLinked(CaptureFormat f, CaptureRecord record, [CaptureRecord? source]) {
+    final from = source ?? pendingLinked(f).firstOrNull;
+    if (from == null) return false;
+    fillFromLink(f, record, _linkedTo(f)!, from);
+    return true;
   }
 
-  /// Lo que otras tabletas capturaron en un formato vinculado.
+  /// Los registros del formato vinculado que faltan por capturar aquí.
+  List<CaptureRecord> pendingLinked(CaptureFormat f) {
+    final other = _linkedTo(f);
+    return other == null ? const [] : pendingLinks(f, _ownOf(f), other, _linkedRecords(f, other));
+  }
+
+  /// Si otro registro, de esta tableta o de otra, ya es del mismo kit que [record].
+  bool isRepeated(CaptureFormat f, CaptureRecord record) =>
+      _linkedTo(f) != null && _ownOf(f).any((r) => r.id != record.id && isSameUnit(f, record, r));
+
+  /// El registro del formato vinculado que corresponde a [record].
+  CaptureRecord? linkedOf(CaptureFormat f, CaptureRecord record) {
+    final other = _linkedTo(f);
+    return other == null ? null : _linkedRecords(f, other).where((x) => isLinked(f, record, other, x)).firstOrNull;
+  }
+
+  bool isLinkedTo(CaptureFormat f, CaptureRecord record, CaptureRecord linked) =>
+      isLinked(f, record, _linkedTo(f)!, linked);
+
+  /// El folio de un registro del formato vinculado, si lo lleva.
+  String linkedFolio(CaptureFormat f, CaptureRecord linked) => linked.value(_linkedTo(f)?.noun.nameField ?? '');
+
+  /// Uno de esta tableta también puede venir en lo que comparte la plataforma,
+  /// sin su id: vale el de aquí, que está completo.
+  List<CaptureRecord> _linkedRecords(CaptureFormat f, CaptureFormat other) =>
+      {for (final r in [..._linkedFrom(other), ..._recent(other)]) linkKey(f, other, r): r}.values.toList()
+        ..sort((a, b) => a.createdAt!.compareTo(b.createdAt!));
+
+  CaptureFormat? _linkedTo(CaptureFormat f) =>
+      configurationOf(f).formats.where((x) => x.id == f.link?.formatId && x.active).firstOrNull;
+
+  /// Los de aquí y los que ya capturó otra tableta.
+  List<CaptureRecord> _ownOf(CaptureFormat f) =>
+      {...recordsOf(f), ..._recent(f, center: workCenterId.value), ..._linkedFrom(f)}.toList();
+
+  /// Lo que otras tabletas capturaron en un formato con vínculo.
   List<CaptureRecord> _linkedFrom(CaptureFormat other) {
     final from = now.subtract(const Duration(days: 1)), decoder = _bodyFor(other);
     return [
@@ -422,6 +508,53 @@ class ShiftService extends GetxService {
         if (j['format'] == other.remoteId)
           if (decoder.decode(j) case final r when r.createdAt!.isAfter(from)) r,
     ];
+  }
+
+  /// Cómo estuvo una máquina en el turno según el formato por hora. Solo es un
+  /// paro si no trabajó en ninguna de las horas capturadas.
+  MachineStatus? machineStatus(CaptureFormat f, String equipment, String machine) {
+    final from = configurationOf(f).formats.where((x) => x.id == f.dispositionFormat).firstOrNull;
+    if (from == null) return null;
+    // En el formato por hora se teclea «4»; aquí se llama «Máquina 4».
+    String key(String name) => RegExp(r'\d+$').stringMatch(name.trim()) ?? name.trim().toLowerCase();
+    final shift = shiftOf(f).id, date = dayKey(dateOf(f)), checker = checkerFor(from);
+    final hours = <String>[]; // la disposición de cada hora; vacía si trabajó
+    for (final run in _runs.where((r) =>
+        r.workCenterId == workCenterId.value &&
+        r.formatId == from.id &&
+        r.shiftId == shift &&
+        r.dateKey == date)) {
+      for (final r in run.records.where((r) => r.equipment == equipment)) {
+        if (checker.isIdle(r)) {
+          hours.add(r.disposition);
+          continue;
+        }
+        final rows = [
+          for (final row in r.tables.values.expand((x) => x))
+            if (row.values.containsKey(f.dispositionColumn) && key(row.value(f.dispositionColumn!)) == key(machine)) row,
+        ];
+        if (rows.isEmpty) continue;
+        hours.add(rows.every(checker.isRowIdle) ? rows.last.disposition : '');
+      }
+    }
+    if (hours.isNotEmpty) {
+      final idle = hours.where((d) => d.isNotEmpty).length;
+      return (disposition: idle == hours.length ? hours.last : '', idle: idle, hours: hours.length);
+    }
+    // De un turno que se cerró en otra tableta solo llega el resultado.
+    final known = [
+      for (final j in _interpreted)
+        if (j['format'] == f.remoteId &&
+            j['center'] == workCenterId.value &&
+            j['shift'] == shift &&
+            j['date'] == date &&
+            j['equipment'] == equipment &&
+            key('${j['machine']}') == key(machine)) j,
+    ]..sort((a, b) => (b['hours'] as int).compareTo(a['hours'] as int));
+    if (known.isEmpty) return null;
+    final d = f.dispositions.where((d) => d.id == known.first['disposition']).firstOrNull;
+    final n = known.first['hours'] as int;
+    return d == null ? null : (disposition: d.captures ? '' : d.label, idle: d.captures ? null : n, hours: n);
   }
 
   /// Registro nuevo que quedó a medias.
@@ -610,6 +743,7 @@ class ShiftService extends GetxService {
       ..finishedBy = null;
     store.reopenRun(runId);
     selectWorkCenter(run.workCenterId);
+    if (_formatOf(run).runPerEquipment) equipment.value = run.equipment;
     revision.value++;
     await store.writes.flush();
   }

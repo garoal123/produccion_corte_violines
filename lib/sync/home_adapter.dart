@@ -27,12 +27,13 @@ HomeData readHome(Json home) {
           payrollHash: '$prefix${u['hash']}',
           name: u['full_name'] as String,
           role: u['role_display'] as String? ?? '',
-          group: '',
+          group: _text(u['group']),
         ),
     ],
     itemSpecs: _maps(home['item_specs']),
     weeklyCaptures: _maps(home['weekly_captures']),
     linkedCaptures: _maps(home['linked_captures']),
+    interpretedDispositions: _maps(home['interpreted_dispositions']),
     runs: _maps(home['runs']),
   );
 }
@@ -49,6 +50,19 @@ num? _number(dynamic v) => switch (parseValue(_text(v))) {
       final n => n,
     };
 
+/// El orden del prototipo; la plataforma no manda uno. Lo que no está aquí va
+/// al final, como llegó.
+const _centerOrder = ['corte', 'violines', 'costura'];
+const _codeOrder = [
+  'FCD-00198', 'FCD-00377', 'FCD-00236', 'FCD-00214', 'FCD-00247', 'FCD-00329', 'FCD-00299', 'FCD-00297', //
+  'FCD-00477', 'FCD-00220', 'FCD-00221', 'FCD-00213', 'FCD-00209',
+];
+
+List<Json> _inOrder(List<Json> list, String key, List<String> order) => [
+      for (final k in order) ...list.where((x) => x[key] == k),
+      ...list.where((x) => !order.contains(x[key])),
+    ];
+
 Json _configuration(Json home, List<Json> formats) {
   final catalogs = {for (final c in _maps(home['catalogs'])) c['key'] as String: c};
   final used = <String, Json>{};
@@ -56,14 +70,19 @@ Json _configuration(Json home, List<Json> formats) {
   final json = <String, dynamic>{
     'plant': home['plant'],
     'work_centers': [
-      for (final c in _maps(home['centers']))
+      for (final c in _inOrder(_maps(home['centers']), 'key', _centerOrder))
         {'id': c['key'], 'name': c['name'], 'equipment': _names(c['equipment'])},
     ],
     'shifts': [
       for (final s in _maps(home['shifts']))
         {'id': s['name'], 'name': s['name'], 'start': s['start_time'], 'end': s['end_time']},
     ],
-    'groups': const <String>[],
+    'groups': {
+      for (final f in formats)
+        for (final s in _maps(f['sections']))
+          for (final x in _maps(s['fields']))
+            if (x['auto_value'] == 'grupo') ...?(x['options'] as List?)?.cast<String>(),
+    }.toList(),
     'settings': {
       'use_previous_values': rules['use_previous_values'] ?? true,
       'require_complete_record': rules['close_without_pending'] ?? true,
@@ -74,7 +93,7 @@ Json _configuration(Json home, List<Json> formats) {
       for (final c in _maps(home['sap_codes']))
         {'code': c['code'], 'description': _text(c['description']), 'unit': _text(c['unit'])},
     ],
-    'formats': [for (final f in formats) _Format(f, formats, catalogs, used).toJson()],
+    'formats': [for (final f in _inOrder(formats, 'code', _codeOrder)) _Format(f, formats, catalogs, used).toJson()],
     'catalogs': {
       ...used,
       notesCatalogId: _catalog(catalogs['observaciones'] ?? const {'name': 'Observaciones', 'keys': <Json>[]}),
@@ -91,7 +110,14 @@ Json _configuration(Json home, List<Json> formats) {
   };
 }
 
-List<String> _names(dynamic equipment) => [for (final e in _maps(equipment)) e['name'] as String];
+/// Los módulos van antes que las líneas y las violineras antes que la Linner,
+/// como en el prototipo.
+List<Json> _equipment(dynamic list) {
+  bool first(Json e) => RegExp('^(Módulo|Violinera)').hasMatch('${e['name']}');
+  return [..._maps(list).where(first), ..._maps(list).where((e) => !first(e))];
+}
+
+List<String> _names(dynamic equipment) => [for (final e in _equipment(equipment)) e['name'] as String];
 
 Json _catalog(Json c, {Json? field}) => {
       'name': field?['name'] ?? c['name'],
@@ -111,6 +137,7 @@ Json _catalog(Json c, {Json? field}) => {
 
 const _headerSources = {
   'equipo': 'equipment',
+  'grupo': 'group',
   'turno': 'shift_name',
   'fecha': 'shift',
   'centro': 'work_center',
@@ -162,11 +189,12 @@ class _Format {
   final String captureUnit;
   final List<Json> sections;
 
-  /// Los campos que se capturan, sin el encabezado.
+  /// Los campos que se capturan, sin el encabezado ni las columnas de tablas.
   late final List<Json> body = [
     for (final s in sections)
-      if (s['type'] != 'encabezado') ..._maps(s['fields']),
+      if (s['type'] != 'encabezado' && s['type'] != 'tabla') ..._maps(s['fields']),
   ];
+  late final bool _hasTable = sections.any((s) => s['type'] == 'tabla');
 
   /// La orden: mientras no cambie, sus datos se heredan. La plataforma no la
   /// marca; se reconoce por el nombre del campo.
@@ -196,10 +224,13 @@ class _Format {
         'plural': pluralOf(noun),
         'feminine': isFeminine(noun),
         'name_field': body.where((x) => x['type'] == 'texto' && x['is_required'] == true && _isFolio(x)).firstOrNull?['id'],
+        if (captureUnit == 'libre') 'number_field': _numberField(noun),
       },
       'frequency': switch (captureUnit) {
-        'equipo' => 'por ${_text(f['equipment_label']).toLowerCase()} y turno',
-        'carro' => 'por carro',
+        'equipo' => 'por máquina y turno',
+        'maquina' => 'por máquina del módulo',
+        'hora' when _hasTable && f['check_minutes'] == 60 => 'cada hora',
+        'carro' => 'antes de usarlo',
         'kit' => 'por kit',
         'inicio_final' => 'inicio y final',
         _ => null,
@@ -210,6 +241,13 @@ class _Format {
         for (final d in _maps(f['dispositions']))
           {'id': d['id'], 'label': d['name'], 'captures': d['without_capture'] != true},
       ],
+      'disposition_title':
+          _text(f['disposition_title']).isEmpty && captureUnit == 'maquina' ? 'Disposición de la máquina' : _text(f['disposition_title']),
+      'disposition_from': switch (f['disposition_from']) {
+        final Json from => {'format': formatKey(from['format'], f['center']), 'column': from['column']},
+        _ => null,
+      },
+      'run_per_equipment': f['run_per_equipment'] ?? false,
       'inspection': _inspection(byEquipment ? equipment : const []),
       'link': _link(),
       'header': [
@@ -230,15 +268,29 @@ class _Format {
   }
 
   Json? _inspection(List<String> equipment) {
-    final order = {'order_noun': _isRequest ? 'pedido' : 'orden', 'order_noun_feminine': !_isRequest};
+    final order = {
+      'order_noun': _isRequest ? 'pedido' : 'orden',
+      'order_noun_feminine': !_isRequest,
+      'units_required': f['require_all_units'] ?? false,
+    };
     return switch (captureUnit) {
       'hora' => {
           ...order,
           'interval_minutes': f['check_minutes'] ?? 60,
           'initial_review': f['start_check'] ?? false,
-          'slot_label': f['start_check'] == true ? 'time' : 'range',
+          // Una hora con tabla se nombra por cuando se cumple: «Hora 07:00».
+          'slot_label': f['start_check'] == true || _hasTable ? 'time' : 'range',
         },
       'equipo' => {...order, 'units': equipment, 'units_are_equipment': true},
+      'maquina' => {
+          ...order,
+          // Una línea sin máquinas registradas se captura completa.
+          'machines': {
+            for (final e in _equipment(f['equipment']))
+              e['name']: (e['machines'] as List? ?? const []).isEmpty ? [e['name']] : e['machines'],
+          },
+          'compact_slots': _maps(f['equipment']).any((e) => (e['machines'] as List? ?? const []).length > 8),
+        },
       'carro' => {
           ...order,
           'unit_count': f['unit_count'] ?? 1,
@@ -256,6 +308,12 @@ class _Format {
       _ => null,
     };
   }
+
+  /// El consecutivo del registro. La plataforma no lo marca: se reconoce por
+  /// el nombre, «Número de kit».
+  String? _numberField(String noun) => body
+      .where((x) => x['type'] == 'entero' && (x['name'] as String).toLowerCase() == 'número de ${noun.toLowerCase()}')
+      .firstOrNull?['id'] as String?;
 
   /// El campo con el número de kit.
   String? _kitField() {
@@ -278,7 +336,11 @@ class _Format {
       'format': formatKey(other['id'], other['center']),
       'pairs': [
         for (final p in _maps(link['fields']))
-          {'value': ref(f, p['own_field'] as String), 'other': ref(other, p['linked_field'] as String)},
+          {
+            'value': ref(f, p['own_field'] as String),
+            'other': ref(other, p['linked_field'] as String),
+            'identifies': p['identifies'] ?? true,
+          },
       ],
     };
   }
@@ -300,6 +362,7 @@ class _Format {
           'type': switch (_types[x['type']]) { null || 'select' || 'sap' => 'text', final t => t },
           'required': x['is_required'] == true && x['condition'] == null,
           'inherited': s['filled'] != 'registro',
+          'options': x['options'],
         },
     };
   }
@@ -349,6 +412,24 @@ class _Format {
   List<Json> _section(Json s, bool byEquipment) {
     final id = s['id'] as String, name = s['name'] as String;
     if (s['type'] == 'cierre') return [{'id': id, 'name': name, 'type': 'closing'}];
+    if (s['type'] == 'tabla') {
+      final row = _text(s['row_name']).isEmpty ? 'Renglón' : _text(s['row_name']);
+      return [
+        {
+          'id': id,
+          'name': name,
+          'type': 'table',
+          'row': {'singular': row, 'plural': pluralOf(row), 'feminine': isFeminine(row)},
+          'row_disposition': s['row_disposition'] ?? false,
+          'rows_as_cards': s['row_display'] == 'fichas',
+          'can_be_empty': s['can_be_empty'] ?? false,
+          'fields': [
+            for (final x in _maps(s['fields']))
+              {..._field(_Kind.fields, x, byEquipment, sap: false), 'carried': x['carry_over'] ?? false, 'compare_with': x['compare_with']},
+          ],
+        },
+      ];
+    }
     final groups = <_Kind, List<Json>>{};
     for (final x in _maps(s['fields'])) {
       (groups[_kindOf(s, x)] ??= []).add(x);

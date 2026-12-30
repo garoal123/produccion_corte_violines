@@ -19,7 +19,7 @@ class AutoValues {
   String of(HeaderSource source, CaptureRecord r) => switch (source) {
         HeaderSource.equipment || HeaderSource.unit => format.equipmentOf(r),
         HeaderSource.workCenter => workCenter,
-        HeaderSource.group => r.group.isEmpty ? shift.name : r.group,
+        HeaderSource.group => r.group,
         HeaderSource.shiftName => shift.name,
         HeaderSource.shift => '${slashDate(date).substring(0, 5)} · ${shift.name}',
         HeaderSource.reviewReason => switch (format.inspection) {
@@ -42,7 +42,7 @@ class AutoValues {
 
   /// Pone en el registro los campos que se llenan solos.
   void fill(CaptureRecord r) {
-    for (final f in format.sections.expand((s) => s.fields)) {
+    for (final f in format.sections.where((s) => s.type != SectionType.table).expand((s) => s.fields)) {
       if (f.automatic) r.values[f.id] = field(f, r);
     }
   }

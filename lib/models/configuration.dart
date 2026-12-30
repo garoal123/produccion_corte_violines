@@ -179,6 +179,9 @@ class Disposition {
   /// Id con el que se envía.
   final String id;
   final bool captures;
+
+  /// Para una celda o una franja: «Producción en curso» queda «En curso».
+  String get shortLabel => label.replaceFirst('Producción en', 'En').replaceFirst(' de producción', '');
 }
 
 class CaptureFormat {
@@ -197,6 +200,10 @@ class CaptureFormat {
         orderField = j['order_field'] as String?,
         answers = AnswerSet.parse(j['answers']),
         dispositions = _list(j['dispositions'], Disposition.fromJson),
+        dispositionTitle = j['disposition_title'] as String? ?? '',
+        dispositionFormat = (j['disposition_from'] as Json?)?['format'] as String?,
+        dispositionColumn = (j['disposition_from'] as Json?)?['column'] as String?,
+        runPerEquipment = j['run_per_equipment'] as bool? ?? false,
         inspection = j['inspection'] == null ? null : InspectionPlan.fromJson(j['inspection'] as Json),
         link = j['link'] == null ? null : FormatLink.fromJson(j['link'] as Json),
         header = _list(j['header'], HeaderItem.fromJson),
@@ -228,6 +235,17 @@ class CaptureFormat {
   final String? orderField;
   final AnswerSet answers;
   final List<Disposition> dispositions;
+
+  /// Cómo se llama la disposición general; vacío es «Disposición».
+  final String dispositionTitle;
+
+  /// El formato por hora que dice si la máquina paró, y su columna con la
+  /// máquina.
+  final String? dispositionFormat;
+  final String? dispositionColumn;
+
+  /// Cada equipo, módulo o línea lleva su propio turno.
+  final bool runPerEquipment;
   final InspectionPlan? inspection;
 
   /// Formato del que un registro nuevo toma sus datos.
@@ -265,13 +283,17 @@ class CaptureFormat {
 class FormatLink {
   FormatLink.fromJson(Json j)
       : formatId = j['format'] as String,
-        pairs = _list(j['pairs'], (p) => (value: p['value'] as String, other: p['other'] as String));
+        pairs = _list(j['pairs'], (p) => (
+              value: p['value'] as String,
+              other: p['other'] as String,
+              identifies: p['identifies'] as bool? ?? true,
+            ));
 
   final String formatId;
 
   /// Dato propio y su igual en el otro formato. Con «header:» sale del
-  /// encabezado; si no, es un campo.
-  final List<({String value, String other})> pairs;
+  /// encabezado; si no, es un campo. Los que no identifican solo se copian.
+  final List<({String value, String other, bool identifies})> pairs;
 }
 
 /// Cómo se llama cada registro: rollo, actividad, kit o revisión.
@@ -280,7 +302,8 @@ class RecordNoun {
       : singular = j['singular'] as String,
         plural = j['plural'] as String,
         feminine = j['feminine'] as bool,
-        nameField = j['name_field'] as String?;
+        nameField = j['name_field'] as String?,
+        numberField = j['number_field'] as String?;
 
   final String singular;
   final String plural;
@@ -288,6 +311,9 @@ class RecordNoun {
 
   /// Campo que da nombre al registro («Rollo R-24117»); sin él se numera.
   final String? nameField;
+
+  /// Campo con su consecutivo («Kit 5»): el siguiente se propone solo.
+  final String? numberField;
 
   String pick(String masculine, String feminineText) => feminine ? feminineText : masculine;
 
@@ -305,12 +331,16 @@ class InspectionPlan {
           ..._strings(j['units']),
           for (var i = 1; i <= (j['unit_count'] as int? ?? 0); i++) '$i',
         ],
+        machines = {
+          for (final MapEntry(:key, :value) in (j['machines'] as Json? ?? const {}).entries) key: _strings(value),
+        },
         numbered = j['unit_count'] != null,
         unitsAreEquipment = j['units_are_equipment'] as bool? ?? false,
         unitPrefix = j['unit_prefix'] as String? ?? '',
         unitField = j['unit_field'] as String?,
         unitsInOrder = j['units_in_order'] as bool? ?? false,
         unitsOptional = j['units_optional'] as bool? ?? false,
+        unitsRequired = j['units_required'] as bool? ?? false,
         compactSlots = j['compact_slots'] as bool? ?? false,
         intervalMinutes = j['interval_minutes'] as int? ?? 0,
         labelAsRange = j['slot_label'] == 'range',
@@ -321,6 +351,9 @@ class InspectionPlan {
   /// Máquinas, áreas o carros por revisar una vez en el turno; vacío va por
   /// hora, salvo que haya [unitField].
   final List<String> units;
+
+  /// Las máquinas de cada línea o módulo, cuando se captura una por una.
+  final Map<String, List<String>> machines;
 
   /// Las unidades van del 1 en adelante: carros.
   final bool numbered;
@@ -341,6 +374,10 @@ class InspectionPlan {
   /// Se puede terminar el turno sin haberlas capturado todas.
   final bool unitsOptional;
 
+  /// La plataforma no cierra el turno si falta una; por máquina, solo cuentan
+  /// las líneas que ya se empezaron.
+  final bool unitsRequired;
+
   /// Las franjas son muchas: van en varias filas y con signos.
   final bool compactSlots;
   final int intervalMinutes;
@@ -351,7 +388,7 @@ class InspectionPlan {
   final String orderNoun;
   final bool orderNounFeminine;
 
-  bool get byUnit => units.isNotEmpty || unitField != null;
+  bool get byUnit => units.isNotEmpty || machines.isNotEmpty || unitField != null;
 }
 
 enum HeaderSource {
@@ -398,7 +435,8 @@ class HeaderItem {
         editable = j['editable'] as bool? ?? false,
         type = FieldType.values.byName(j['type'] as String? ?? 'text'),
         required = j['required'] as bool? ?? false,
-        inherited = j['inherited'] as bool? ?? true;
+        inherited = j['inherited'] as bool? ?? true,
+        options = _strings(j['options']);
 
   final String id;
   final String label;
@@ -412,6 +450,9 @@ class HeaderItem {
 
   /// Pasa de un registro al siguiente.
   final bool inherited;
+
+  /// Se elige de esta lista en vez de teclearse.
+  final List<String> options;
 }
 
 enum RuleType {
@@ -473,6 +514,7 @@ enum SectionType {
   catalogKeys('catalog_keys'),
   points('points'),
   measures('measures'),
+  table('table'),
   closing('closing');
 
   const SectionType(this.key);
@@ -492,7 +534,11 @@ class FormatSection {
         oncePer = j['once_per'] == null ? null : OncePer.values.byName(j['once_per'] as String),
         skipOnInitialReview = j['skip_on_initial_review'] as bool? ?? false,
         quickFill = j['quick_fill'] as bool? ?? false,
-        rememberSpecification = j['remember_specification'] as bool? ?? false;
+        rememberSpecification = j['remember_specification'] as bool? ?? false,
+        rowNoun = j['row'] == null ? null : RecordNoun.fromJson(j['row'] as Json),
+        rowDisposition = j['row_disposition'] as bool? ?? false,
+        rowsAsCards = j['rows_as_cards'] as bool? ?? false,
+        canBeEmpty = j['can_be_empty'] as bool? ?? false;
 
   FormatSection._(FormatSection s, this.fields)
       : id = s.id,
@@ -502,7 +548,11 @@ class FormatSection {
         oncePer = s.oncePer,
         skipOnInitialReview = s.skipOnInitialReview,
         quickFill = s.quickFill,
-        rememberSpecification = s.rememberSpecification;
+        rememberSpecification = s.rememberSpecification,
+        rowNoun = s.rowNoun,
+        rowDisposition = s.rowDisposition,
+        rowsAsCards = s.rowsAsCards,
+        canBeEmpty = s.canBeEmpty;
 
   FormatSection withFields(List<FormatField> fields) => FormatSection._(this, fields);
 
@@ -521,6 +571,16 @@ class FormatSection {
 
   /// Las medidas específicas se recuerdan por código SAP.
   final bool rememberSpecification;
+
+  /// Tablas: los [fields] son las columnas y cada renglón es un operador o un
+  /// evento.
+  final RecordNoun? rowNoun;
+
+  /// Cada renglón lleva su propia disposición.
+  final bool rowDisposition;
+  final bool rowsAsCards;
+
+  final bool canBeEmpty;
 
   bool get hasFields => type != SectionType.catalogKeys && type != SectionType.closing;
 }
@@ -561,6 +621,8 @@ class FormatField {
         sapDescription = j['sap_description'] as bool? ?? false,
         labelData = j['label_data'] as String?,
         blocks = j['blocks'] as bool?,
+        carried = j['carried'] as bool? ?? false,
+        compareWith = j['compare_with'] as String?,
         target = j['target'] as String? ?? '',
         fixedValue = j['fixed_value'] as String?,
         auto = j['auto'] == null ? null : HeaderSource.parse(j['auto'] as String),
@@ -605,6 +667,12 @@ class FormatField {
   /// Fuera de rango no deja guardar (true) o guarda con alerta (false). Sin
   /// decirlo, un campo bloquea y una medida alerta.
   final bool? blocks;
+
+  /// Columna de una tabla que se copia al registro siguiente.
+  final bool carried;
+
+  /// Dato del encabezado contra el que se compara, como el estándar por hora.
+  final String? compareWith;
 
   /// Medida de la orden que ya viene en el formato: no se captura.
   final String target;

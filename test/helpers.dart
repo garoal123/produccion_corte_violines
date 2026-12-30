@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -232,6 +233,17 @@ Future<void> tap(WidgetTester tester, Finder f) async {
 }
 
 Finder icon(IconShape shape) => find.byWidgetPredicate((w) => w is AppIcon && w.shape == shape);
+
+/// Palabras partidas entre dos renglones dentro de [area].
+Set<String> brokenWords(WidgetTester tester, Finder area) => {
+      for (final p in tester.renderObjectList<RenderParagraph>(find.descendant(of: area, matching: find.byType(RichText))))
+        for (final m in RegExp(r'\p{L}{3,}', unicode: true).allMatches(p.text.toPlainText()))
+          if ({
+                for (final b in p.getBoxesForSelection(TextSelection(baseOffset: m.start, extentOffset: m.end))) b.top.round(),
+              }.length >
+              1)
+            m[0]!,
+    };
 
 Future<void> tapText(WidgetTester tester, String text) => tap(tester, find.text(text));
 Future<void> tapKey(WidgetTester tester, String key) => tap(tester, find.byKey(ValueKey(key)));
