@@ -67,6 +67,15 @@ Future<void> main() async {
     expect(checker.missing(r, []), isEmpty);
   });
 
+  test('una actividad del turno 3 puede cruzar la medianoche', () {
+    final checker = shift.checkerFor(formatOf(shift, 'team_production'));
+    final r = shift.recordsOf(formatOf(shift, 'team_production')).first.copy()
+      ..values.addAll({'start_time': '23:30', 'end_time': '00:30'});
+    expect(checker.missing(r, []), isEmpty);
+    r.values.addAll({'start_time': '00:30', 'end_time': '23:30'});
+    expect(checker.missing(r, []).single.target, const InputTarget.value('end_time'));
+  });
+
   group('Inspecciones', () {
     test('franjas del turno por formato', () {
       List<String> labels(String id) => [for (final s in shift.checkerFor(formatOf(shift, id)).schedule!.slots) s.label];

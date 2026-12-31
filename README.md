@@ -140,7 +140,6 @@ La app sigue el artboard «Tableta», con sus tres centros. El 29 de diciembre d
 - **Personas:** quien captura debe tener su nómina registrada en la plataforma.
 - **Nombre de la máquina en Horario de producción:** se teclea libre. La app reconoce «1» como «Máquina 1», pero la plataforma compara el nombre exacto en `interpreted_dispositions` y las toma por máquinas distintas. Falta que la plataforma mande una lista o compare igual.
 - **Limpieza Costura (FCD-00209):** el formato llega sin actividades; las tres que se ven son ejemplos del prototipo.
-- **Turno 3:** la regla de «hora de término posterior al inicio» bloquea una actividad que cruza la medianoche (23:30 a 00:30).
 - **Inspecciones por equipo:** las franjas se llevan por formato, así que Violinera 1 y Violinera 2 comparten las mismas.
 
 La fuente Nunito Sans se incluye con su licencia (`assets/fonts/OFL.txt`).
