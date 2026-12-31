@@ -1,25 +1,32 @@
 import 'package:production_capture/logic/inspection_schedule.dart';
 import 'package:production_capture/logic/numbers.dart';
+import 'package:production_capture/logic/table_rows.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 
 /// A qué parte del registro escribe el teclado.
-enum TargetKind { value, sap, header, key, specification, actual, notes }
+enum TargetKind { value, sap, header, key, specification, actual, cell, notes }
 
 /// Un dato que se teclea: campo, clave de catálogo, medida u observaciones.
 class InputTarget {
-  const InputTarget.value(this.id) : kind = TargetKind.value, catalog = '';
+  const InputTarget.value(this.id) : kind = TargetKind.value, catalog = '', row = 0;
   /// Búsqueda de un código SAP: el campo cambia al elegir uno.
-  const InputTarget.sap(this.id) : kind = TargetKind.sap, catalog = '';
-  const InputTarget.header(this.id) : kind = TargetKind.header, catalog = '';
-  const InputTarget.key(this.catalog, this.id) : kind = TargetKind.key;
-  const InputTarget.specification(this.id) : kind = TargetKind.specification, catalog = '';
-  const InputTarget.actual(this.id) : kind = TargetKind.actual, catalog = '';
-  const InputTarget.notes() : kind = TargetKind.notes, catalog = '', id = '';
+  const InputTarget.sap(this.id) : kind = TargetKind.sap, catalog = '', row = 0;
+  const InputTarget.header(this.id) : kind = TargetKind.header, catalog = '', row = 0;
+  const InputTarget.key(this.catalog, this.id) : kind = TargetKind.key, row = 0;
+  const InputTarget.specification(this.id) : kind = TargetKind.specification, catalog = '', row = 0;
+  const InputTarget.actual(this.id) : kind = TargetKind.actual, catalog = '', row = 0;
+
+  /// Una columna de un renglón; [catalog] es la sección.
+  const InputTarget.cell(this.catalog, this.row, this.id) : kind = TargetKind.cell;
+  const InputTarget.notes() : kind = TargetKind.notes, catalog = '', id = '', row = 0;
 
   final TargetKind kind;
   final String catalog;
   final String id;
+  final int row;
+
+  RecordRow? _row(CaptureRecord r) => r.tables[catalog]?.elementAtOrNull(row);
 
   String read(CaptureRecord r) => switch (kind) {
         TargetKind.value => r.value(id),
@@ -28,6 +35,7 @@ class InputTarget {
         TargetKind.key => r.keys[catalog]?[id] ?? '',
         TargetKind.specification => r.specification[id] ?? '',
         TargetKind.actual => r.actual[id] ?? '',
+        TargetKind.cell => _row(r)?.value(id) ?? '',
         TargetKind.notes => r.notes,
       };
 
@@ -46,6 +54,8 @@ class InputTarget {
         r.specification[id] = v;
       case TargetKind.actual:
         r.actual[id] = v;
+      case TargetKind.cell:
+        _row(r)?.values[id] = v;
       case TargetKind.notes:
         r.notes = v;
     }
@@ -53,10 +63,10 @@ class InputTarget {
 
   @override
   bool operator ==(Object other) =>
-      other is InputTarget && other.kind == kind && other.catalog == catalog && other.id == id;
+      other is InputTarget && other.kind == kind && other.catalog == catalog && other.id == id && other.row == row;
 
   @override
-  int get hashCode => Object.hash(kind, catalog, id);
+  int get hashCode => Object.hash(kind, catalog, id, row);
 }
 
 /// Resultado de una regla, como se ve en el cierre del registro.
@@ -147,6 +157,9 @@ class RecordChecker {
   }
 
   MeasureResult measure(FormatField f, CaptureRecord r) {
+    if (f.allowsNotApplicable && r.actual[f.id] == notApplicableText) {
+      return const MeasureResult(MeasureState.notApplicable);
+    }
     final real = parseValue(r.actual[f.id]);
     if (f.fixedRange) {
       if (real == null) return const MeasureResult(MeasureState.pending);
@@ -183,6 +196,8 @@ class RecordChecker {
             RuleType.inspection => _inspection(r, saved),
           },
         ..._outOfRange(r, saved),
+        for (final s in format.sectionsOf(r))
+          if (s.type == SectionType.table) ..._table(s, r),
         ..._commentKeys(r),
       ];
 
@@ -341,9 +356,67 @@ class RecordChecker {
     ];
   }
 
-  static bool _isOut(FormatField f, String v) {
-    final n = parseValue(v);
-    return f.type.isNumeric && n != null && ((f.min != null && n < f.min!) || (f.max != null && n > f.max!));
+  static bool _isOut(FormatField f, String v) => TableRows.isOut(f, v);
+
+  /// Lo que quedó abajo del estándar o fuera de rango en cada renglón. No impide
+  /// guardar. Los campos con alerta van en su renglón, no en el registro.
+  List<RuleResult> _table(FormatSection s, CaptureRecord r) {
+    final compared = [for (final f in s.fields) if (f.compareWith.isNotEmpty) f];
+    final below = <String>[], out = <String>[];
+    for (final (i, row) in (r.tables[s.id] ?? const <RecordRow>[]).indexed) {
+      final name = '${s.rowName} ${i + 1}';
+      for (final f in TableRows.asked(format, s, row)) {
+        final v = row.value(f.id).trim();
+        final text = '$name: ${f.unit.isEmpty ? '${f.label} $v' : '$v ${f.label.toLowerCase()}'}';
+        if (TableRows.isBelow(format, f, row, r)) {
+          below.add('$text, abajo del estándar de ${TableRows.standardOf(format, f, r)}');
+        }
+        if (f.blocks == false && _isOut(f, v)) out.add('$text (rango ${f.rangeText})');
+      }
+    }
+    return [
+      if (compared.isNotEmpty)
+        RuleResult(
+          name: '${compared.first.label} contra ${_labelOf(compared.first.compareWith).toLowerCase()}',
+          detail: below.isEmpty ? 'Nada abajo del estándar' : below.join('. '),
+          alert: below.isNotEmpty,
+          alertText: '${compared.first.label} abajo del estándar',
+          alerts: below,
+        ),
+      if (out.isNotEmpty)
+        RuleResult(
+            name: '${s.name}: valores fuera de rango',
+            detail: out.join('. '),
+            alert: true,
+            alertText: 'Valor fuera de rango',
+            alerts: out),
+    ];
+  }
+
+  String _labelOf(String id) => format.header.where((h) => h.id == id).firstOrNull?.label ?? format.fieldLabel(id);
+
+  void _checkTable(List<MissingItem> out, FormatSection s, CaptureRecord r) {
+    final rows = r.tables[s.id] ?? const <RecordRow>[];
+    // Un renglón vacío no se envía, pero no cuenta como capturado.
+    if (!s.canBeEmpty && rows.every((x) => x.isEmpty)) {
+      out.add(MissingItem('al menos un ${s.rowName.toLowerCase()}', s.id,
+          target: rows.isEmpty ? null : InputTarget.cell(s.id, 0, s.fields.first.id)));
+      return;
+    }
+    for (final (i, row) in rows.indexed) {
+      if (row.isEmpty) continue;
+      for (final f in TableRows.asked(format, s, row)) {
+        final v = row.value(f.id).trim(), what = '${s.rowName} ${i + 1}: ${f.label}';
+        void add(String text) => out.add(MissingItem(text, s.id, target: InputTarget.cell(s.id, i, f.id)));
+        if (v.isEmpty) {
+          if (f.required) add(what);
+        } else if (!isWellFormed(f.type, v)) {
+          add('$what incompleto o no válido');
+        } else if (f.blocks != false && _isOut(f, v)) {
+          add('$what fuera de rango (${f.rangeText})');
+        }
+      }
+    }
   }
 
   /// Campos fuera de un rango que alerta sin bloquear.
@@ -405,7 +478,7 @@ class RecordChecker {
       final v = (r.header[h.id] ?? h.value).trim();
       if (v.isEmpty ? h.required : !isWellFormed(h.type, v)) {
         out.add(MissingItem(v.isEmpty ? h.label : '${h.label} incompleto o no válido', sections.first.id,
-            target: InputTarget.header(h.id)));
+            target: h.isChoice ? null : InputTarget.header(h.id), fieldIds: {h.id}));
       }
     }
     for (final s in sections) {
@@ -419,6 +492,7 @@ class RecordChecker {
           }
         case SectionType.measures:
           for (final f in s.fields) {
+            if (f.allowsNotApplicable && r.actual[f.id] == notApplicableText) continue;
             final spec = InputTarget.specification(f.id), real = InputTarget.actual(f.id);
             if (f.blocks == true && measure(f, r).state == MeasureState.outside) {
               out.add(MissingItem('${f.label} ${measure(f, r).difference}', s.id, target: real));
@@ -458,6 +532,8 @@ class RecordChecker {
               }
             });
           }
+        case SectionType.table:
+          _checkTable(out, s, r);
         case SectionType.closing:
           break;
       }

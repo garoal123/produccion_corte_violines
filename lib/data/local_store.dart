@@ -22,7 +22,7 @@ abstract final class Pref {
   static const workCenter = 'work_center';
   static const keyboardSide = 'keyboard_side';
 
-  /// Captura abierta, para retomarla si la app se cierra: «centro:formato».
+  /// Captura abierta, para retomarla si la app se cierra: «centro:formato:módulo».
   static const openCapture = 'open_capture';
 }
 
@@ -69,6 +69,7 @@ class OutboxItem {
     required this.runId,
     required this.workCenterId,
     required this.formatId,
+    required this.equipment,
     required this.shiftId,
     required this.shiftDate,
     required this.configurationVersion,
@@ -82,6 +83,7 @@ class OutboxItem {
   final String runId;
   final String workCenterId;
   final String formatId;
+  final String equipment;
   final String shiftId;
   final String shiftDate;
   final String configurationVersion;
@@ -181,6 +183,7 @@ class LocalStore {
         id: r.id,
         workCenterId: r.workCenterId,
         formatId: r.formatId,
+        equipment: r.equipment,
         shiftId: r.shiftId,
         date: DateTime.parse(r.shiftDate),
         configurationVersion: r.configurationVersion,
@@ -197,6 +200,7 @@ class LocalStore {
       id: run.id,
       workCenterId: run.workCenterId,
       formatId: run.formatId,
+      equipment: Value(run.equipment),
       shiftId: run.shiftId,
       shiftDate: run.dateKey,
       configurationVersion: run.configurationVersion,
@@ -302,6 +306,7 @@ class LocalStore {
             id: run.id,
             workCenterId: run.workCenterId,
             formatId: run.formatId,
+            equipment: Value(run.equipment),
             shiftId: run.shiftId,
             shiftDate: run.dateKey,
             configurationVersion: run.configurationVersion,
@@ -419,6 +424,7 @@ class LocalStore {
             runId: r.id,
             workCenterId: r.workCenterId,
             formatId: r.formatId,
+            equipment: r.equipment,
             shiftId: r.shiftId,
             shiftDate: r.shiftDate,
             configurationVersion: r.configurationVersion,

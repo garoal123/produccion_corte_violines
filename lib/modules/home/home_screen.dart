@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import 'package:production_capture/data/local_store.dart' show OutboxItem, OutboxStatus;
+import 'package:production_capture/data/local_store.dart' show OutboxStatus;
 import 'package:production_capture/logic/dates.dart';
 import 'package:production_capture/models/configuration.dart';
+import 'package:production_capture/models/shift_run.dart';
 import 'package:production_capture/modules/home/home_controller.dart';
 import 'package:production_capture/modules/sync/sync_dialog.dart';
 import 'package:production_capture/services/shift_service.dart';
@@ -37,6 +38,9 @@ class HomeScreen extends GetView<HomeController> {
               padding: const EdgeInsets.all(32),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 24, children: [
                 _hello(),
+                _equipment(),
+                for (final n in controller.sync.notices.entries)
+                  _Notice(n.value, onRead: () => controller.sync.notices.remove(n.key)),
                 if (controller.sync.clockProblem.value case final text when text.isNotEmpty) _Notice(text),
                 if (formats.isEmpty) const _NoFormats() else _FormatCards(formats),
                 _summary(),
@@ -87,6 +91,28 @@ class HomeScreen extends GetView<HomeController> {
     ]);
   }
 
+  /// Filtra las tarjetas, y ese equipo queda elegido al capturar.
+  Widget _equipment() {
+    final all = _shift.workCenter.equipment, chosen = _shift.equipment.value;
+    if (all.length < 2) return const SizedBox();
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [
+      SizedBox(
+        height: kTouch,
+        child: Center(child: Text('EQUIPO O LÍNEA', style: appText(13, 18, weight: w700).copyWith(letterSpacing: .5))),
+      ),
+      Expanded(
+        child: Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final e in ['', ...all])
+            ChoiceButton(e.isEmpty ? 'Todos' : e,
+                key: ValueKey('equipment-$e'),
+                selected: e == chosen,
+                small: true,
+                onTap: () => _shift.equipment.value = e),
+        ]),
+      ),
+    ]);
+  }
+
   /// Cinco datos en una fila a 1280. Los dos últimos abren la sincronización.
   Widget _summary() => AutoGrid(minWidth: 220, gap: 16, children: [
         _Summary(AppIcons.done.withStroke(1.8), '${_shift.savedCount}', 'Registros guardados'),
@@ -110,8 +136,9 @@ class HomeScreen extends GetView<HomeController> {
 
 /// Algo que hay que arreglar en la tableta, sin detener la captura.
 class _Notice extends StatelessWidget {
-  const _Notice(this.text);
+  const _Notice(this.text, {this.onRead});
   final String text;
+  final VoidCallback? onRead;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -120,6 +147,7 @@ class _Notice extends StatelessWidget {
         child: Row(spacing: 12, children: [
           const AppIcon(AppIcons.alert, size: 22, color: AppColors.warning),
           Expanded(child: Text(text, style: appText(15, 22, weight: w600, color: AppColors.navy))),
+          if (onRead != null) AppButton('Entendido', tone: ButtonTone.outline, height: kTouch, onTap: onRead),
         ]),
       );
 }
@@ -180,9 +208,14 @@ class _FormatCard extends GetView<HomeController> {
   Widget build(BuildContext context) {
     final f = format, shift = controller.shift;
     final full = size == _CardSize.full, short = size == _CardSize.short;
-    final saved = shift.recordsOf(f), alerts = shift.alertsOf(f), closed = shift.isFinished(f);
-    final draft = shift.draftOf(f) != null || shift.correctionOf(f) != null;
-    final overdue = shift.isOverdue(f);
+    // Un turno, o uno por cada módulo ya empezado.
+    final runs = shift.runsOf(f), alerts = shift.alertsOf(f), pending = shift.pendingOf(f).length;
+    final all = f.runPerEquipment && shift.equipment.value.isEmpty ? shift.equipmentFor(f).length : 1;
+    final saved = [for (final r in runs) ...r.records]..sort((a, b) => a.createdAt!.compareTo(b.createdAt!));
+    final closed = runs.length >= all && runs.every((r) => r.isFinished);
+    final draft = runs.any((r) => r.draft != null || r.correction != null);
+    final late_ = runs.where(shift.isOverdueRun).firstOrNull, overdue = late_ != null;
+    final open = [for (final r in runs) if (!r.isFinished) r.equipment];
     final frequency = f.frequency ??
         (f.isInspection ? 'cada ${f.inspection!.intervalMinutes} min' : 'por ${f.noun.singular.toLowerCase()}');
     final gap = short ? 12.0 : 16.0;
@@ -212,7 +245,7 @@ class _FormatCard extends GetView<HomeController> {
                   style: full
                       ? appText(24, 30, weight: w700, color: AppColors.navy)
                       : appText(20, 26, weight: w700, color: AppColors.navy)),
-              Text('${shift.codeOf(f)} · $frequency', style: appText(14, 24)),
+              Text('${shift.codeOf(f)} · $frequency${pending == 0 ? '' : ' · $pending por verificar'}', style: appText(14, 24)),
             ]),
           ),
         ]),
@@ -226,12 +259,14 @@ class _FormatCard extends GetView<HomeController> {
         ),
         SizedBox(height: gap),
         // En las tarjetas bajas solo se avisa si hay algo pendiente.
-        if (!short || draft || closed || overdue) ...[
+        if (!short || draft || closed || overdue || f.runPerEquipment) ...[
           Text(
             closed
-                ? _sent(controller.sync.itemOf(f))
+                ? _sent(runs)
                 : overdue
-                    ? '${shift.shiftOf(f).name} del ${shortDate(shift.dateOf(f))} sin terminar'
+                    ? '${[shift.runShiftName(late_), if (late_.equipment.isNotEmpty) late_.equipment].join(' · ')} del ${shortDate(late_.date)} sin terminar'
+                    : f.runPerEquipment && open.isNotEmpty
+                        ? 'En captura: ${open.join(', ')}'
                     : draft
                         ? '${f.noun.singular} en captura sin guardar'
                         : saved.isEmpty
@@ -246,7 +281,7 @@ class _FormatCard extends GetView<HomeController> {
           closed
               ? 'Turno terminado'
               : overdue
-                  ? 'Continuar ${shift.shiftOf(f).name}'
+                  ? 'Continuar ${shift.runShiftName(late_)}'
                   : (saved.isEmpty && !draft ? 'Iniciar captura' : 'Continuar captura'),
           key: ValueKey('open-${f.id}'),
           height: short ? 48 : 56,
@@ -261,12 +296,12 @@ class _FormatCard extends GetView<HomeController> {
   }
 
   /// En qué va el envío del turno terminado.
-  static String _sent(OutboxItem? o) => switch (o?.status) {
-        null => 'Turno terminado sin registros',
-        OutboxStatus.confirmed => 'Turno enviado',
-        OutboxStatus.rejected => 'Hay registros por corregir en Sincronización',
-        _ => 'Pendiente de sincronizar',
-      };
+  String _sent(List<ShiftRun> runs) {
+    final sent = {for (final r in runs) ?controller.sync.itemOfRun(r.id)?.status};
+    if (sent.isEmpty) return 'Turno terminado sin registros';
+    if (sent.contains(OutboxStatus.rejected)) return 'Hay registros por corregir en Sincronización';
+    return sent.contains(OutboxStatus.pending) ? 'Pendiente de sincronizar' : 'Turno enviado';
+  }
 }
 
 class _Stat extends StatelessWidget {

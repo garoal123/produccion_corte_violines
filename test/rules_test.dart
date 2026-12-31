@@ -78,8 +78,8 @@ Future<void> main() async {
     test('el turno 3 cruza la medianoche', () {
       final f = formatOf(shift, 'violins_inspection');
       final s = InspectionSchedule(f, shift.configuration.shifts.last);
-      expect(s.slots.first.label, '21:30');
-      expect(s.slots.last.label, '05:30');
+      expect(s.slots.first.label, '21:30 a 22:30');
+      expect(s.slots.last.label, '05:30 a 06:00');
     });
 
     test('tolerancia ± y rango fijo', () {
@@ -199,11 +199,11 @@ Future<void> main() async {
       final s = await demoShift();
       final f = formatOf(s, 'kit_safety');
       s.workCenterId.value = 'sewing';
-      final r = CaptureRecord();
-      expect(s.fillLinked(f, r), isTrue);
+      final first = s.pendingOf(f).first, r = CaptureRecord();
+      first.fill(r);
       expect(r.values, containsPair('kit_number', '4'));
       s.recordsOf(f).add(r);
-      expect(s.fillLinked(f, CaptureRecord()), isFalse);
+      expect(s.pendingOf(f).map((x) => x.id), isNot(contains(first.id)));
     });
 
     test('son 26 carros y la rutina va de Inicio a Final', () {

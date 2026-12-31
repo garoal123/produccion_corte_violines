@@ -53,8 +53,8 @@ void main() {
     final home = await api.home();
     expect('${sent.method} ${sent.url}', 'GET https://plataforma.ejemplo/api/app/home/');
     expect(sent.headers['X-Api-Key'], 'CLAVE');
-    expect(home.data!.configuration['formats'], hasLength(12));
-    expect(home.data!.users.last.name, 'Raúl Méndez');
+    expect(home.data!.configuration['formats'], hasLength(13));
+    expect(home.data!.users.last.name, 'Jorge Lara');
     expect(home.serverTime, DateTime.utc(2026, 12, 18, 11, 55));
     expect((await api.home(etag: home.etag)).data, isNull);
   });

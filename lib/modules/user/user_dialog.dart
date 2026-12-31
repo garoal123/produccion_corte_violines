@@ -57,9 +57,18 @@ class _UserDialogState extends State<UserDialog> {
   void _enter() {
     final match = _match;
     if (match == null) return;
+    if (_refused(match)) return;
     _shift.signIn(match);
     ToastService.to.show('Ahora captura ${match.name}.');
     Get.back<bool>(result: true);
+  }
+
+  /// La plataforma dice quién captura cada formato.
+  bool _refused(AppUser u) {
+    final f = widget.format;
+    if (f == null || _shift.canCapture(f, u)) return false;
+    ToastService.to.show('Esa nómina no tiene permiso para capturar ${f.shortName}.', error: true);
+    return true;
   }
 
   void _signOut() {
@@ -131,7 +140,9 @@ class _UserDialogState extends State<UserDialog> {
       ),
       const SizedBox(height: 16),
       AppButton('Continuar como ${user.firstName}',
-          tone: ButtonTone.success, expand: true, onTap: () => Get.back<bool>(result: true)),
+          tone: ButtonTone.success,
+          expand: true,
+          onTap: () => _refused(user) ? null : Get.back<bool>(result: true)),
       ],
       const SizedBox(height: 16),
       CustomPaint(

@@ -27,15 +27,36 @@ HomeData readHome(Json home) {
           payrollHash: '$prefix${u['hash']}',
           name: u['full_name'] as String,
           role: u['role_display'] as String? ?? '',
-          group: '',
+          group: _text(u['group']),
         ),
     ],
     itemSpecs: _maps(home['item_specs']),
     weeklyCaptures: _maps(home['weekly_captures']),
-    linkedCaptures: _maps(home['linked_captures']),
+    linkedCaptures: _onlyKeys(_maps(home['linked_captures']), formats),
+    linkedPending: _maps(home['linked_pending']),
+    sequences: _maps(home['sequences']),
+    interpretedDispositions: _maps(home['interpreted_dispositions']),
     runs: _maps(home['runs']),
   );
 }
+
+/// De lo ya capturado en un formato vinculado solo hace falta lo que lo
+/// identifica: así las nóminas de quien entregó o recibió no quedan guardadas.
+List<Json> _onlyKeys(List<Json> captures, List<Json> formats) {
+  final keys = {
+    for (final f in formats)
+      for (final p in _maps((f['linked_format'] as Json?)?['fields']))
+        if (p['identifies'] != false) ...[p['own_field'], p['linked_field']],
+  };
+  return [
+    for (final c in captures)
+      {...c, 'values': {for (final e in (c['values'] as Json).entries) if (keys.contains(e.key)) e.key: e.value}},
+  ];
+}
+
+/// Sube cuando cambia lo que se lee de `home/`: la tableta lo vuelve a pedir
+/// completo aunque la plataforma no haya cambiado nada.
+const homeReaderVersion = 2;
 
 /// Id de un formato en la app.
 String formatKey(Object? id, Object? center) => '$id-$center';
@@ -112,6 +133,7 @@ Json _catalog(Json c, {Json? field}) => {
 const _headerSources = {
   'equipo': 'equipment',
   'turno': 'shift_name',
+  'grupo': 'group',
   'fecha': 'shift',
   'centro': 'work_center',
   'motivo': 'review_reason',
@@ -144,7 +166,7 @@ const _labelData = {
 const _oncePer = {'turno': 'shift', 'orden': 'order', 'semana': 'week'};
 
 /// Cada tipo de campo se dibuja en su propia clase de sección.
-enum _Kind { fields, points, measures, keys }
+enum _Kind { fields, points, measures, keys, table }
 
 class _Format {
   _Format(this.f, this.all, this.catalogs, this.used)
@@ -199,6 +221,7 @@ class _Format {
       },
       'frequency': switch (captureUnit) {
         'equipo' => 'por ${_text(f['equipment_label']).toLowerCase()} y turno',
+        'maquina' => 'por máquina y turno',
         'carro' => 'por carro',
         'kit' => 'por kit',
         'inicio_final' => 'inicio y final',
@@ -210,6 +233,17 @@ class _Format {
         for (final d in _maps(f['dispositions']))
           {'id': d['id'], 'label': d['name'], 'captures': d['without_capture'] != true},
       ],
+      'disposition_title': _text(f['disposition_title']),
+      'disposition_from': _dispositionFrom(),
+      // Por máquina también va un turno por módulo, aunque la plataforma no lo
+      // pida: así se terminan por separado.
+      'run_per_equipment': f['run_per_equipment'] == true || captureUnit == 'maquina',
+      'require_all_units': f['require_all_units'] ?? false,
+      'allowed_users': [for (final id in f['allowed_users'] as List? ?? const []) '$id'],
+      if (captureUnit == 'maquina')
+        'machines': {
+          for (final e in _maps(f['equipment'])) e['name'] as String: e['machines'] ?? const <String>[],
+        },
       'inspection': _inspection(byEquipment ? equipment : const []),
       'link': _link(),
       'header': [
@@ -236,15 +270,19 @@ class _Format {
           ...order,
           'interval_minutes': f['check_minutes'] ?? 60,
           'initial_review': f['start_check'] ?? false,
-          'slot_label': f['start_check'] == true ? 'time' : 'range',
+          // En el Horario de producción cada hora se llama por cuando termina.
+          'slot_label': '${f['record_name']}'.toLowerCase() == 'hora'
+              ? 'end'
+              : f['start_check'] == true ? 'time' : 'range',
         },
       'equipo' => {...order, 'units': equipment, 'units_are_equipment': true},
+      'maquina' => {...order, 'per_machine': true},
       'carro' => {
           ...order,
           'unit_count': f['unit_count'] ?? 1,
           'unit_prefix': 'Carro ',
           'compact_slots': (f['unit_count'] as int? ?? 1) > 8,
-          'units_optional': true,
+          'units_optional': f['require_all_units'] != true,
         },
       'kit' => {...order, 'unit_field': _kitField()},
       'inicio_final' => {
@@ -268,19 +306,37 @@ class _Format {
       .where((s) => s['type'] == 'encabezado')
       .any((s) => _maps(s['fields']).any((x) => x['id'] == id));
 
+  static String _ref(Json format, String id) => _inHeader(format, id) ? 'header:$id' : id;
+
+  /// La plataforma lo dice en uno de los dos formatos, pero vale en ambos
+  /// sentidos.
   Json? _link() {
-    final link = f['linked_format'] as Json?;
-    if (link == null) return null;
-    final other = all.where((x) => x['id'] == link['format']).firstOrNull;
-    if (other == null) return null;
-    String ref(Json format, String id) => _inHeader(format, id) ? 'header:$id' : id;
+    var own = 'own_field', their = 'linked_field';
+    var link = f['linked_format'] as Json?;
+    var other = link == null ? null : all.where((x) => x['id'] == link!['format']).firstOrNull;
+    if (link == null) {
+      other = all.where((x) => (x['linked_format'] as Json?)?['format'] == f['id']).firstOrNull;
+      link = other?['linked_format'] as Json?;
+      (own, their) = (their, own);
+    }
+    if (link == null || other == null) return null;
     return {
       'format': formatKey(other['id'], other['center']),
       'pairs': [
         for (final p in _maps(link['fields']))
-          {'value': ref(f, p['own_field'] as String), 'other': ref(other, p['linked_field'] as String)},
+          {
+            'value': _ref(f, p[own] as String),
+            'other': _ref(other, p[their] as String),
+            'identifies': p['identifies'] ?? true,
+          },
       ],
     };
+  }
+
+  Json? _dispositionFrom() {
+    final from = f['disposition_from'] as Json?;
+    final other = from == null ? null : all.where((x) => x['id'] == from['format']).firstOrNull;
+    return other == null ? null : {'format': formatKey(other['id'], other['center']), 'column': from!['column']};
   }
 
   Json _headerItem(Json s, Json x, bool byEquipment) {
@@ -291,6 +347,7 @@ class _Format {
           'id': x['id'],
           'label': x['name'],
           'source': byEquipment && auto == 'equipo' ? 'unit' : _headerSources[auto],
+          if (auto == 'grupo') 'options': x['options'],
         },
       _ => {
           'id': x['id'],
@@ -299,6 +356,8 @@ class _Format {
           'editable': true,
           'type': switch (_types[x['type']]) { null || 'select' || 'sap' => 'text', final t => t },
           'required': x['is_required'] == true && x['condition'] == null,
+          'options': x['type'] == 'sino' ? const ['Sí', 'No'] : x['options'],
+          'leader': x['source'] == 'lider',
           'inherited': s['filled'] != 'registro',
         },
     };
@@ -349,9 +408,10 @@ class _Format {
   List<Json> _section(Json s, bool byEquipment) {
     final id = s['id'] as String, name = s['name'] as String;
     if (s['type'] == 'cierre') return [{'id': id, 'name': name, 'type': 'closing'}];
+    final table = s['type'] == 'tabla';
     final groups = <_Kind, List<Json>>{};
     for (final x in _maps(s['fields'])) {
-      (groups[_kindOf(s, x)] ??= []).add(x);
+      (groups[table ? _Kind.table : _kindOf(s, x)] ??= []).add(x);
     }
     final sap = body.any((x) => x['type'] == 'sap');
     return [
@@ -365,14 +425,23 @@ class _Format {
                   _Kind.points => 'puntos',
                   _Kind.measures => 'medidas',
                   _Kind.keys => 'claves',
+                  _Kind.table => 'renglones',
                 }}',
           'type': switch (kind) {
             _Kind.fields => 'fields',
             _Kind.points => 'points',
             _Kind.measures => 'measures',
             _Kind.keys => 'catalog_keys',
+            _Kind.table => 'table',
           },
-          'once_per': _oncePer[s['filled']],
+          if (table) ...{
+            'row_name': [_text(s['row_name']), 'Renglón'].firstWhere((t) => t.isNotEmpty),
+            'row_display': s['row_display'] == 'fichas' ? 'cards' : 'rows',
+            'can_be_empty': s['can_be_empty'] ?? false,
+            'row_disposition': s['row_disposition'] ?? false,
+            'keeps_rows': s['filled'] != 'registro',
+          } else
+            'once_per': _oncePer[s['filled']],
           'skip_on_initial_review': s['skip_on_start'] ?? false,
           'quick_fill': s['mark_all'] ?? false,
           'remember_specification': s['remember'] ?? false,
@@ -394,7 +463,7 @@ class _Format {
     return {
       'id': x['id'],
       'label': name,
-      'type': kind == _Kind.points ? 'point' : _types[x['type']] ?? 'text',
+      'type': kind == _Kind.points ? 'point' : source == 'lider' ? 'select' : _types[x['type']] ?? 'text',
       'unit': _text(x['unit']),
       'required': x['is_required'] ?? false,
       'visible': true,
@@ -407,10 +476,17 @@ class _Format {
         'tolerance': [_text(x['tolerance']), '0'].firstWhere((t) => t.isNotEmpty),
         'target': _text(x['target']),
       },
-      'copyable': !_isFolio(x),
+      'copyable': !_isFolio(x) && source != 'consecutivo',
+      if (source == 'consecutivo') ...{'sequence': true, 'resets_by': _ref(f, _text(x['resets_by']))},
+      if (source == 'lider') 'leader': true,
+      if (kind == _Kind.table) ...{
+        'carry_over': x['carry_over'] ?? false,
+        'show_total': x['show_total'] ?? false,
+        'compare_with': _text(x['compare_with']),
+      },
+      'allows_not_applicable': x['allows_not_applicable'] ?? false,
       'remembered': x['remember'] ?? false,
-      // La plataforma tampoco marca este: se reconoce por el nombre.
-      'sap_description': sap && x['type'] == 'texto' && name.toLowerCase().startsWith('descripción'),
+      'sap_description': sap && x['sap_description'] == true,
       'label_data': _labelData[x['label_data']],
       'only_units': x['applies_to'],
       if (condition != null) 'condition': {'field': condition['field'], 'values': condition['values']},

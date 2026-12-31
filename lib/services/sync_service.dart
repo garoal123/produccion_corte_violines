@@ -10,6 +10,7 @@ import 'package:production_capture/logic/dates.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/services/shift_service.dart';
 import 'package:production_capture/services/tablet_service.dart';
+import 'package:production_capture/sync/home_adapter.dart' show homeReaderVersion;
 import 'package:production_capture/sync/network_monitor.dart';
 import 'package:production_capture/sync/production_api.dart';
 import 'package:production_capture/theme/app_theme.dart';
@@ -56,6 +57,10 @@ class SyncService extends GetxService {
   /// El reloj de la tableta no coincide con el del servidor; vacío si va bien.
   final clockProblem = ''.obs;
 
+  /// Lo que la plataforma contestó y hay que decirle a quien captura, por turno o
+  /// registro. Se quita al leerlo.
+  final notices = <String, String>{}.obs;
+
   /// Turnos con algo por enviar y los terminados que siguen en la tableta.
   final outbox = <OutboxItem>[].obs;
 
@@ -91,8 +96,10 @@ class SyncService extends GetxService {
 
   OutboxItem? itemOf(CaptureFormat f) {
     final run = _shift.runOf(f);
-    return run == null ? null : outbox.where((o) => o.runId == run.id).firstOrNull;
+    return run == null ? null : itemOfRun(run.id);
   }
+
+  OutboxItem? itemOfRun(String runId) => outbox.where((o) => o.runId == runId).firstOrNull;
 
   Future<SyncService> load() async {
     final last = (await _store.preferences())[Pref.lastSync];
@@ -210,7 +217,11 @@ class SyncService extends GetxService {
 
   /// Regresa un aviso, si hay algo que decir aunque la conexión sirva.
   Future<String> _download() async {
-    final known = (await _store.preferences())[Pref.etag];
+    // Lo que bajó una versión anterior de la app se leyó de otra forma.
+    final known = switch ((await _store.preferences())[Pref.etag]?.split(' ')) {
+      ['$homeReaderVersion', ...final etag] => etag.join(' '),
+      _ => null,
+    };
     final home = await _tablet.api.home(etag: _shift.isReady ? known : null);
     _checkClock(home.serverTime);
     if (home.data case final data?) {
@@ -221,7 +232,7 @@ class SyncService extends GetxService {
       await _shift.applyUsers(data.users);
       final complete = await _shift.applyShared(data);
       // Lo que quedó sin aplicar se vuelve a pedir completo.
-      await _store.writePreference(Pref.etag, complete ? home.etag : null);
+      await _store.writePreference(Pref.etag, complete && home.etag != null ? '$homeReaderVersion ${home.etag}' : null);
     }
     _lastDownload = _shift.now;
     return '';
@@ -267,6 +278,7 @@ class SyncService extends GetxService {
     if (r.accepted || (closes && r.reason == 'run_closed')) {
       await _store.confirm(o, folio: r.folio, at: _shift.now);
       _shift.noteSent(o.runId, folio: r.folio, closed: closes);
+      if (r.warnings.isNotEmpty) notices[o.recordId ?? o.runId] = r.warnings.join(' ');
       return;
     }
     switch (r.reason) {
@@ -274,6 +286,11 @@ class SyncService extends GetxService {
         // El cierre sale cuando ya se mandó todo: a la plataforma le falta algo
         // que la tableta daba por enviado. Se repite una vez.
         if (!repeated.add(o.runId) || !await _store.resendRun(o, _shift.now)) waiting.add(o.seq);
+      case 'units_pending':
+        // El formato pide todas sus unidades: el turno se abre otra vez.
+        await _shift.reopen(o.runId, select: false);
+        notices[o.runId] = r.detail;
+        waiting.add(o.seq);
       case 'record_not_found' when o.type == OperationType.updateRecord:
         await _store.sendAsNew(o);
       case 'user_not_allowed' when _newHash(o) != null:

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:production_capture/logic/record_checker.dart';
+import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/theme/app_theme.dart';
@@ -33,6 +34,7 @@ class MeasuresSection extends StatelessWidget {
               Text('Característica', style: head),
               for (final t in ['Medida específica', 'Medida real', 'Resultado'])
                 Text(t, textAlign: TextAlign.center, style: head),
+              if (_skips) Text('¿Aplica?', textAlign: TextAlign.center, style: head),
             ]),
           ),
           for (final f in c.section.fields) _row(f, failed),
@@ -41,9 +43,27 @@ class MeasuresSection extends StatelessWidget {
     );
   }
 
+  bool get _skips => c.section.fields.any((f) => f.allowsNotApplicable);
+
   Widget _columns(List<Widget> children) => Row(spacing: 12, children: [
-        for (final (i, w) in children.indexed) Expanded(flex: const [120, 100, 100, 105][i], child: w),
+        for (final (i, w) in children.indexed) Expanded(flex: const [120, 100, 100, 105, 95][i], child: w),
       ]);
+
+  /// El producto puede no llevar esta medida.
+  Widget _skip(FormatField f, bool on) => Tappable(
+        key: ValueKey('skip-${f.id}'),
+        onTap: () => c.toggleNotApplicable(f),
+        selected: on,
+        label: 'No aplica ${f.label}',
+        radius: 10,
+        minHeight: 48,
+        color: on ? AppColors.closed : AppColors.card,
+        border: BorderSide(color: on ? AppColors.closed : AppColors.borderStrong, width: 2),
+        child: Center(
+          child: Text('No aplica',
+              textAlign: TextAlign.center, style: appText(13, 17, weight: w700, color: on ? Colors.white : AppColors.navy)),
+        ),
+      );
 
   Widget _row(FormatField f, Set<InputTarget> failed) {
     final m = c.checker.measure(f, c.record);
@@ -54,6 +74,21 @@ class MeasuresSection extends StatelessWidget {
       MeasureState.pending => ('Pendiente', BadgeTone.warning),
       MeasureState.notApplicable => ('No aplica', BadgeTone.neutral),
     };
+    if (f.allowsNotApplicable && c.record.actual[f.id] == notApplicableText) {
+      return Container(
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(spacing: 12, children: [
+          Expanded(flex: 120, child: Text(f.label, style: appText(16, 20, weight: w700, color: AppColors.navy))),
+          Expanded(
+            flex: 212,
+            child: Text('Este saco no la lleva', textAlign: TextAlign.center, style: appText(14, 20, weight: w600)),
+          ),
+          Expanded(flex: 105, child: Center(child: StatusBadge(text, tone))),
+          Expanded(flex: 95, child: _skip(f, true)),
+        ]),
+      );
+    }
     return Container(
       color: outside ? AppColors.errorSoft : null,
       constraints: const BoxConstraints(minHeight: 64),
@@ -76,6 +111,7 @@ class MeasuresSection extends StatelessWidget {
           _value(f, InputTarget.specification(f.id), 'Medida específica', failed),
         _value(f, InputTarget.actual(f.id), 'Medida real', failed),
         Center(child: StatusBadge(text, tone, solid: outside)),
+        if (_skips) f.allowsNotApplicable ? _skip(f, false) : const SizedBox(),
       ]),
     );
   }

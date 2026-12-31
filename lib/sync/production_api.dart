@@ -5,7 +5,7 @@ import 'package:production_capture/models/shift_run.dart';
 const simulatedServer = 'simulado';
 
 /// Lo que la tableta necesita de la plataforma, según la «Guía de la API para
-/// la app de la tableta» (24 de diciembre de 2026).
+/// la app de la tableta» (30 de diciembre de 2026).
 ///
 /// De sus seis llamadas se usan dos. `sync/` recibe lo mismo que `records/` y
 /// `runs/close/`, con el mismo resultado; y la nómina siempre se comprueba en
@@ -38,6 +38,9 @@ class HomeData {
     this.itemSpecs = const [],
     this.weeklyCaptures = const [],
     this.linkedCaptures = const [],
+    this.linkedPending = const [],
+    this.sequences = const [],
+    this.interpretedDispositions = const [],
     this.runs = const [],
   });
 
@@ -47,6 +50,12 @@ class HomeData {
   final List<Json> itemSpecs;
   final List<Json> weeklyCaptures;
   final List<Json> linkedCaptures;
+
+  /// Lo que falta capturar en un formato vinculado, el último número de cada
+  /// consecutivo y la disposición de cada máquina según otro formato.
+  final List<Json> linkedPending;
+  final List<Json> sequences;
+  final List<Json> interpretedDispositions;
   final List<Json> runs;
 }
 
@@ -57,6 +66,7 @@ class OperationResult {
         number = j['number'] as int?,
         folio = (j['run'] is Json ? (j['run'] as Json)['folio'] : null) as String?,
         reason = j['reason'] as String? ?? '',
+        warnings = [for (final w in j['warnings'] as List? ?? const []) '$w'],
         detail = _describe(j);
 
   /// Se guardó, ahora o en un intento anterior.
@@ -68,6 +78,9 @@ class OperationResult {
 
   /// Código fijo del rechazo: `run_closed`, `missing_fields`…
   final String reason;
+
+  /// Se guardó, pero hay algo que decirle a quien captura.
+  final List<String> warnings;
 
   /// El rechazo en español, con los campos que hay que revisar.
   final String detail;

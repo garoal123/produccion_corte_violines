@@ -1,6 +1,21 @@
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 
+/// Las medidas específicas de [r]. Una que el producto no lleva va como «N/A».
+Map<String, String> specificationsOf(CaptureFormat f, CaptureRecord r) => {
+      ...r.specification,
+      for (final x in f.sections.expand((s) => s.fields))
+        if (x.allowsNotApplicable && r.actual[x.id] == notApplicableText) x.id: notApplicableText,
+    };
+
+/// Pone la medida específica de [x], o la marca «No aplica». Sin valor, la quita.
+void setSpecification(FormatField x, CaptureRecord r, String value) {
+  final skip = x.allowsNotApplicable && value == notApplicableText;
+  if (r.actual[x.id] == notApplicableText) r.actual.remove(x.id);
+  if (skip) r.actual[x.id] = notApplicableText;
+  skip || value.isEmpty ? r.specification.remove(x.id) : r.specification[x.id] = value;
+}
+
 /// Datos de una orden y sus medidas específicas.
 class OrderData {
   const OrderData({required this.formatId, required this.order, required this.values, required this.specification});
@@ -17,7 +32,7 @@ class OrderData {
       formatId: f.id,
       order: r.value(orderField),
       values: {for (final x in section?.fields ?? const <FormatField>[]) if (x.id != orderField) x.id: r.value(x.id)},
-      specification: {...r.specification},
+      specification: specificationsOf(f, r),
     );
   }
 

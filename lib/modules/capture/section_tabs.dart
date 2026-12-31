@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import 'package:production_capture/logic/inspection_schedule.dart';
 import 'package:production_capture/logic/record_checker.dart';
+import 'package:production_capture/logic/table_rows.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
+import 'package:production_capture/sync/home_adapter.dart' show pluralOf;
 import 'package:production_capture/theme/app_theme.dart';
 import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
@@ -186,6 +188,19 @@ class SectionTabs extends StatelessWidget {
       case SectionType.catalogKeys:
         final n = s.catalogs.fold(0, (sum, id) => sum + (r.keys[id]?.length ?? 0));
         return (n == 0 ? 'Sin claves' : '$n clave${n == 1 ? '' : 's'}', pick(open: false, alert: false), '$errors');
+      case SectionType.table:
+        final rows = c.rowsOf(s).where((x) => !x.isEmpty).toList();
+        final open = rows
+            .expand((x) => TableRows.asked(c.format, s, x).where((f) => f.required && x.value(f.id).trim().isEmpty))
+            .length;
+        final name = s.rowName.toLowerCase();
+        return (
+          rows.isEmpty ? 'Sin ${pluralOf(name)}' : '${rows.length} ${rows.length == 1 ? name : pluralOf(name)}',
+          pick(
+              open: open > 0 || (rows.isEmpty && !s.canBeEmpty),
+              alert: rows.any((x) => TableRows.alertsOf(c.format, s, x, r).isNotEmpty)),
+          errors > 0 ? '$errors' : open > 0 ? '$open' : '!',
+        );
       case SectionType.closing:
         final n = c.checker.evaluate(r, c.saved).where((x) => x.alert).length;
         return (

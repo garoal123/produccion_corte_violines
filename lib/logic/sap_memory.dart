@@ -119,10 +119,10 @@ class SapMemory {
         final v = known[field.id] ?? '';
         if (s.type == SectionType.measures && s.rememberSpecification && !field.fixedRange) {
           if (v.isNotEmpty) {
-            r.specification[field.id] = v;
+            setSpecification(field, r, v);
             filled = true;
           } else if (changed || known.isNotEmpty) {
-            r.specification.remove(field.id);
+            setSpecification(field, r, '');
           }
         } else if (field.remembered) {
           if (v.isNotEmpty && (changed || r.value(field.id).isEmpty)) {
@@ -145,15 +145,20 @@ class SapMemory {
     if (code.isEmpty) return;
     final values = <String, String>{};
     var description = '';
+    final specifications = specificationsOf(f, r);
     for (final s in f.sections) {
       for (final field in s.fields) {
-        final spec = r.specification[field.id] ?? '';
+        final spec = specifications[field.id] ?? '';
         if (s.rememberSpecification && !field.fixedRange && spec.isNotEmpty) values[field.id] = spec;
         if (field.remembered && r.value(field.id).isNotEmpty) values[field.id] = r.value(field.id);
         if (field.sapDescription) description = r.value(field.id);
       }
     }
-    if (find(code) == null) learn(SapCode(code, description, ''));
+    // La descripción de un código nuevo es la que se escribió.
+    final listed = find(code);
+    if (listed == null || (listed.description.isEmpty && description.isNotEmpty)) {
+      learn(SapCode(code, description, listed?.unit ?? ''));
+    }
     if (values.isEmpty) return;
     final known = SapSpecification(formatId: f.id, sapCode: code, values: values, capturedOn: date);
     _specifications

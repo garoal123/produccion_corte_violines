@@ -43,6 +43,7 @@ class ShiftRun {
     required this.id,
     required this.workCenterId,
     required this.formatId,
+    this.equipment = '',
     required this.shiftId,
     required this.date,
     required this.configurationVersion,
@@ -57,6 +58,9 @@ class ShiftRun {
   final String id;
   final String workCenterId;
   final String formatId;
+
+  /// Módulo o línea, en los formatos que llevan un turno por cada uno.
+  final String equipment;
   final String shiftId;
 
   /// Día en que empezó el turno.

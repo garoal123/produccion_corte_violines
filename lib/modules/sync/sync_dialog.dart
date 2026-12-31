@@ -41,6 +41,7 @@ class SyncDialog extends StatelessWidget {
                       _notice('Falta enviar lo capturado con el servidor anterior. La app usará el nuevo cuando no '
                           'quede nada pendiente y se vuelva a abrir.'),
                     if (_sync.clockProblem.value.isNotEmpty) _notice(_sync.clockProblem.value),
+                    for (final n in _sync.notices.entries) _answer(n.key, n.value),
                     _outbox(),
                     if (_tablet.isSimulated) _simulation(),
                   ]),
@@ -104,6 +105,12 @@ class SyncDialog extends StatelessWidget {
       child: Text(text, style: appText(14, 20, weight: w600, color: AppColors.navy)),
       );
 
+  /// Algo que contestó la plataforma aunque sí guardó.
+  Widget _answer(String id, String text) => Row(spacing: 12, children: [
+        Expanded(child: _notice(text)),
+        AppButton('Entendido', tone: ButtonTone.outline, onTap: () => _sync.notices.remove(id)),
+      ]);
+
   Widget _outbox() {
     final items = [
       ..._sync.rejected,
@@ -130,7 +137,7 @@ class SyncDialog extends StatelessWidget {
       child: Row(spacing: 12, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
-            Text(_shift.formatName(o.configurationVersion, o.formatId),
+            Text([_shift.formatName(o.configurationVersion, o.formatId), if (o.equipment.isNotEmpty) o.equipment].join(' · '),
                 style: appText(16, 22, weight: w700, color: AppColors.navy)),
             Text(
               '$center · ${_shift.shiftName(o.configurationVersion, o.shiftId)} del '

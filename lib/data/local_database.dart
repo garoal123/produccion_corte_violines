@@ -39,6 +39,9 @@ class ShiftRuns extends Table {
   /// Día en que empezó el turno, «AAAA-MM-DD».
   TextColumn get shiftDate => text()();
 
+  /// Módulo o línea, si el formato lleva un turno por cada uno; si no, vacío.
+  TextColumn get equipment => text().withDefault(const Constant(''))();
+
   /// Versión con la que empezó y con la que termina.
   TextColumn get configurationVersion => text().references(Configurations, #version)();
   DateTimeColumn get startedAt => dateTime()();
@@ -59,7 +62,7 @@ class ShiftRuns extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => [
-        {workCenterId, formatId, shiftDate, shiftId},
+        {workCenterId, formatId, shiftDate, shiftId, equipment},
       ];
 }
 
@@ -199,7 +202,7 @@ class LocalDatabase extends _$LocalDatabase {
       );
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -207,6 +210,11 @@ class LocalDatabase extends _$LocalDatabase {
         // sus turnos son de ejemplo. Se conservan los datos de la tableta.
         onUpgrade: (m, from, to) async {
           await customStatement('PRAGMA foreign_keys = OFF');
+          if (from >= 2) {
+            // La 2 (0.6.0 y 0.7.0) ya trae capturas reales: se conservan todas.
+            await m.alterTable(TableMigration(shiftRuns, newColumns: [shiftRuns.equipment]));
+            return;
+          }
           for (final t in [
             'outbox_entries', 'drafts', 'saved_records', 'shift_runs', 'configurations', //
             'authorized_users', 'order_memories', 'sap_memories', 'learned_sap_codes',

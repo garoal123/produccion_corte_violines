@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:production_capture/logic/dates.dart';
 import 'package:production_capture/logic/numbers.dart';
 import 'package:production_capture/logic/order_memory.dart';
@@ -19,7 +21,8 @@ class ReviewSlot {
 
 /// Reparte el turno en revisiones según la frecuencia configurada, o en una
 /// captura por unidad. Vacía si las unidades no se conocen de antemano.
-List<ReviewSlot> buildSlots(InspectionPlan plan, Shift shift) {
+List<ReviewSlot> buildSlots(InspectionPlan plan, Shift shift, {List<String> machines = const []}) {
+  if (plan.perMachine) return [for (final m in machines) ReviewSlot(m, null, m)];
   if (plan.byUnit) return [for (final u in plan.units) ReviewSlot(u, null, u)];
   final start = parseTime(shift.start)!;
   var end = parseTime(shift.end)!;
@@ -31,7 +34,17 @@ List<ReviewSlot> buildSlots(InspectionPlan plan, Shift shift) {
     if (plan.initialReview) ReviewSlot(initialSlotId, start, 'Inicio'),
     if (plan.labelAsRange)
       for (var t = start; t < end; t += step)
-        ReviewSlot('$t', t, step == 60 && t % 60 == 0 ? '${hour(t)} a ${hour(t + 60)}' : clockText(t))
+        ReviewSlot(
+            '$t',
+            t,
+            step != 60
+                ? clockText(t)
+                : t % 60 == 0 && t + 60 <= end
+                    ? '${hour(t)} a ${hour(t + 60)}'
+                    : '${clockText(t)} a ${clockText(math.min(t + 60, end))}')
+    else if (plan.labelAsEnd)
+      for (var t = start + step; t < end + step; t += step)
+        ReviewSlot('${math.min(t, end)}', math.min(t, end), clockText(math.min(t, end)))
     else
       for (var t = start + step; t <= end; t += step) ReviewSlot('$t', t, clockText(t)),
   ];
@@ -57,9 +70,15 @@ class WeeklyCapture {
 /// Lógica de las inspecciones: franjas, motivo, datos heredados y secciones
 /// que se llenan una sola vez.
 class InspectionSchedule {
-  InspectionSchedule(this.format, Shift shift, {this.earlierThisWeek = const [], this.weekly = const []})
+  InspectionSchedule(
+    this.format,
+    Shift shift, {
+    this.earlierThisWeek = const [],
+    this.weekly = const [],
+    List<String> machines = const [],
+  })
       : plan = format.inspection!,
-        slots = buildSlots(format.inspection!, shift);
+        slots = buildSlots(format.inspection!, shift, machines: machines);
 
   final CaptureFormat format;
   final InspectionPlan plan;
@@ -91,7 +110,7 @@ class InspectionSchedule {
   }
 
   /// Sin producción: la revisión se guarda sin captura.
-  bool isIdle(CaptureRecord r) => format.dispositions.any((d) => d.label == r.disposition && !d.captures);
+  bool isIdle(CaptureRecord r) => format.isIdle(r.disposition);
 
   /// Revisiones anteriores a [record] en el turno, sin contar los paros.
   List<CaptureRecord> previous(CaptureRecord record, List<CaptureRecord> saved) {
@@ -118,9 +137,12 @@ class InspectionSchedule {
     final known = prev == null ? orders.find(format, record) : OrderData.of(format, prev);
     if (known != null) {
       record.values.addAll(known.values);
-      record.specification
-        ..clear()
-        ..addAll(known.specification);
+      record.specification.clear();
+      for (final s in format.sections.where((s) => s.type == SectionType.measures)) {
+        for (final f in s.fields) {
+          setSpecification(f, record, known.specification[f.id] ?? '');
+        }
+      }
       record
         ..recalledFor = record.value(format.sapField?.id ?? '')
         ..recalledOn = ''

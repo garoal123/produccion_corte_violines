@@ -197,6 +197,16 @@ class CaptureFormat {
         orderField = j['order_field'] as String?,
         answers = AnswerSet.parse(j['answers']),
         dispositions = _list(j['dispositions'], Disposition.fromJson),
+        dispositionTitle = j['disposition_title'] as String? ?? '',
+        dispositionFrom = j['disposition_from'] == null
+            ? null
+            : DispositionOrigin.fromJson(j['disposition_from'] as Json),
+        runPerEquipment = j['run_per_equipment'] as bool? ?? false,
+        requireAllUnits = j['require_all_units'] as bool? ?? false,
+        allowedUsers = _strings(j['allowed_users']),
+        machines = {
+          for (final e in (j['machines'] as Json? ?? const {}).entries) e.key: _strings(e.value),
+        },
         inspection = j['inspection'] == null ? null : InspectionPlan.fromJson(j['inspection'] as Json),
         link = j['link'] == null ? null : FormatLink.fromJson(j['link'] as Json),
         header = _list(j['header'], HeaderItem.fromJson),
@@ -228,6 +238,28 @@ class CaptureFormat {
   final String? orderField;
   final AnswerSet answers;
   final List<Disposition> dispositions;
+
+  /// Cómo se llama en la pantalla; vacío, «Disposición de la línea».
+  final String dispositionTitle;
+
+  /// Además, cada renglón de una tabla lleva la suya.
+  bool get dispositionPerRow => sections.any((s) => s.rowDisposition);
+
+  /// La disposición ya se sabe por lo capturado en otro formato.
+  final DispositionOrigin? dispositionFrom;
+
+  /// Cada equipo, módulo o línea lleva su propio turno: se captura y se termina
+  /// por separado.
+  final bool runPerEquipment;
+
+  /// El turno no se termina mientras falte una unidad.
+  final bool requireAllUnits;
+
+  /// Ids de quienes lo pueden capturar; vacía, cualquiera.
+  final List<String> allowedUsers;
+
+  /// Máquinas de cada módulo o línea, si se captura una por una.
+  final Map<String, List<String>> machines;
   final InspectionPlan? inspection;
 
   /// Formato del que un registro nuevo toma sus datos.
@@ -239,6 +271,16 @@ class CaptureFormat {
   final List<FormatSection> sections;
 
   bool get isInspection => inspection != null;
+
+  /// ¿Con la disposición [label] se guarda sin captura? Vacía es la primera.
+  bool isIdle(String label) => dispositions.any((d) => d.label == label && !d.captures);
+
+  /// Lo que lleva cuenta: el número de kit.
+  FormatField? get sequenceField =>
+      sections.expand((s) => s.fields).where((f) => f.sequence).firstOrNull;
+
+  /// Campo que numera los registros, si no se numeran solos.
+  String? get numberField => inspection?.unitField ?? sequenceField?.id;
 
   /// Una captura por máquina, área, carro o kit, en vez de por hora.
   bool get byUnit => inspection?.byUnit ?? false;
@@ -265,13 +307,30 @@ class CaptureFormat {
 class FormatLink {
   FormatLink.fromJson(Json j)
       : formatId = j['format'] as String,
-        pairs = _list(j['pairs'], (p) => (value: p['value'] as String, other: p['other'] as String));
+        pairs = _list(
+            j['pairs'],
+            (p) => (
+                  value: p['value'] as String,
+                  other: p['other'] as String,
+                  identifies: p['identifies'] as bool? ?? true,
+                ));
 
   final String formatId;
 
   /// Dato propio y su igual en el otro formato. Con «header:» sale del
-  /// encabezado; si no, es un campo.
-  final List<({String value, String other})> pairs;
+  /// encabezado; si no, es un campo. Dos registros son el mismo si coincide todo
+  /// lo que los identifica; lo demás solo se copia.
+  final List<({String value, String other, bool identifies})> pairs;
+}
+
+/// De qué columna de otro formato sale la disposición de cada máquina.
+class DispositionOrigin {
+  DispositionOrigin.fromJson(Json j)
+      : formatId = j['format'] as String,
+        column = j['column'] as String;
+
+  final String formatId;
+  final String column;
 }
 
 /// Cómo se llama cada registro: rollo, actividad, kit o revisión.
@@ -307,6 +366,7 @@ class InspectionPlan {
         ],
         numbered = j['unit_count'] != null,
         unitsAreEquipment = j['units_are_equipment'] as bool? ?? false,
+        perMachine = j['per_machine'] as bool? ?? false,
         unitPrefix = j['unit_prefix'] as String? ?? '',
         unitField = j['unit_field'] as String?,
         unitsInOrder = j['units_in_order'] as bool? ?? false,
@@ -314,6 +374,7 @@ class InspectionPlan {
         compactSlots = j['compact_slots'] as bool? ?? false,
         intervalMinutes = j['interval_minutes'] as int? ?? 0,
         labelAsRange = j['slot_label'] == 'range',
+        labelAsEnd = j['slot_label'] == 'end',
         initialReview = j['initial_review'] as bool? ?? false,
         orderNoun = j['order_noun'] as String? ?? 'orden',
         orderNounFeminine = j['order_noun_feminine'] as bool? ?? true;
@@ -327,6 +388,9 @@ class InspectionPlan {
 
   /// La unidad es la máquina o el área que se captura.
   final bool unitsAreEquipment;
+
+  /// Una captura por cada máquina del módulo ([CaptureFormat.machines]).
+  final bool perMachine;
 
   /// Va antes del nombre de la unidad: «Carro 4».
   final String unitPrefix;
@@ -347,11 +411,14 @@ class InspectionPlan {
 
   /// true: «06 a 07», una por intervalo. false: «08:00», al cumplirse.
   final bool labelAsRange;
+
+  /// «07:00» es la hora que termina a las 07:00; la última acaba con el turno.
+  final bool labelAsEnd;
   final bool initialReview;
   final String orderNoun;
   final bool orderNounFeminine;
 
-  bool get byUnit => units.isNotEmpty || unitField != null;
+  bool get byUnit => units.isNotEmpty || unitField != null || perMachine;
 }
 
 enum HeaderSource {
@@ -398,6 +465,8 @@ class HeaderItem {
         editable = j['editable'] as bool? ?? false,
         type = FieldType.values.byName(j['type'] as String? ?? 'text'),
         required = j['required'] as bool? ?? false,
+        options = _strings(j['options']),
+        isLeader = j['leader'] as bool? ?? false,
         inherited = j['inherited'] as bool? ?? true;
 
   final String id;
@@ -409,6 +478,13 @@ class HeaderItem {
   final bool editable;
   final FieldType type;
   final bool required;
+
+  /// Se elige de esta lista en lugar de teclearse.
+  final List<String> options;
+
+  /// La lista son los líderes de Costura dados de alta en la plataforma.
+  final bool isLeader;
+  bool get isChoice => isLeader || (editable && options.isNotEmpty);
 
   /// Pasa de un registro al siguiente.
   final bool inherited;
@@ -473,6 +549,9 @@ enum SectionType {
   catalogKeys('catalog_keys'),
   points('points'),
   measures('measures'),
+
+  /// Varios renglones con las mismas columnas, que son los campos.
+  table('table'),
   closing('closing');
 
   const SectionType(this.key);
@@ -492,7 +571,12 @@ class FormatSection {
         oncePer = j['once_per'] == null ? null : OncePer.values.byName(j['once_per'] as String),
         skipOnInitialReview = j['skip_on_initial_review'] as bool? ?? false,
         quickFill = j['quick_fill'] as bool? ?? false,
-        rememberSpecification = j['remember_specification'] as bool? ?? false;
+        rememberSpecification = j['remember_specification'] as bool? ?? false,
+        rowName = j['row_name'] as String? ?? 'Renglón',
+        asCards = j['row_display'] == 'cards',
+        canBeEmpty = j['can_be_empty'] as bool? ?? false,
+        rowDisposition = j['row_disposition'] as bool? ?? false,
+        keepsRows = j['keeps_rows'] as bool? ?? false;
 
   FormatSection._(FormatSection s, this.fields)
       : id = s.id,
@@ -502,7 +586,12 @@ class FormatSection {
         oncePer = s.oncePer,
         skipOnInitialReview = s.skipOnInitialReview,
         quickFill = s.quickFill,
-        rememberSpecification = s.rememberSpecification;
+        rememberSpecification = s.rememberSpecification,
+        rowName = s.rowName,
+        asCards = s.asCards,
+        canBeEmpty = s.canBeEmpty,
+        rowDisposition = s.rowDisposition,
+        keepsRows = s.keepsRows;
 
   FormatSection withFields(List<FormatField> fields) => FormatSection._(this, fields);
 
@@ -521,6 +610,23 @@ class FormatSection {
 
   /// Las medidas específicas se recuerdan por código SAP.
   final bool rememberSpecification;
+
+  /// Tablas: cómo se llama cada renglón («Operador»), si va en fichas, si puede
+  /// quedar sin renglones y si cada uno lleva su disposición.
+  final String rowName;
+  final bool asCards;
+  final bool canBeEmpty;
+  final bool rowDisposition;
+
+  /// Los renglones pasan completos al registro siguiente.
+  final bool keepsRows;
+  static const maxRows = 100;
+
+  /// La hora en que termina un evento: mientras esté vacía, sigue abierto.
+  FormatField? get endField {
+    final times = [for (final f in fields) if (f.type == FieldType.time) f];
+    return asCards && times.length > 1 && !times.last.required ? times.last : null;
+  }
 
   bool get hasFields => type != SectionType.catalogKeys && type != SectionType.closing;
 }
@@ -556,6 +662,13 @@ class FormatField {
         tolerance = j['tolerance'] as String? ?? '0',
         fixedRange = j['mode'] == 'range',
         copyable = j['copyable'] as bool? ?? true,
+        carryOver = j['carry_over'] as bool? ?? false,
+        showTotal = j['show_total'] as bool? ?? false,
+        compareWith = j['compare_with'] as String? ?? '',
+        allowsNotApplicable = j['allows_not_applicable'] as bool? ?? false,
+        sequence = j['sequence'] as bool? ?? false,
+        resetsBy = j['resets_by'] as String? ?? '',
+        isLeader = j['leader'] as bool? ?? false,
         sameAs = j['same_as'] as String?,
         remembered = j['remembered'] as bool? ?? false,
         sapDescription = j['sap_description'] as bool? ?? false,
@@ -589,6 +702,26 @@ class FormatField {
 
   /// Los folios no se copian con «Usar valores anteriores».
   final bool copyable;
+
+  /// Columna que pasa llena al registro siguiente.
+  final bool carryOver;
+
+  /// Columna que muestra lo que lleva el turno.
+  final bool showTotal;
+
+  /// Campo contra el que se compara; quedar abajo alerta, sin bloquear.
+  final String compareWith;
+
+  /// Medida que se puede marcar «No aplica».
+  final bool allowsNotApplicable;
+
+  /// Se propone el número que sigue, con una cuenta por cada valor de
+  /// [resetsBy] (con «header:» si está en el encabezado).
+  final bool sequence;
+  final String resetsBy;
+
+  /// Sus opciones son los líderes de Costura.
+  final bool isLeader;
 
   /// Se llena solo con el valor de este otro campo; no se teclea.
   final String? sameAs;

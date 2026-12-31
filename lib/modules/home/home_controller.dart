@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 
 import 'package:production_capture/models/configuration.dart';
+import 'package:production_capture/modules/home/equipment_dialog.dart';
 import 'package:production_capture/modules/user/user_dialog.dart';
 import 'package:production_capture/routes/app_routes.dart';
 import 'package:production_capture/services/shift_service.dart';
@@ -18,19 +19,30 @@ class HomeController extends GetxController {
   void onReady() {
     super.onReady();
     final f = shift.takeInterrupted();
-    if (f != null) _capture(f);
+    if (f != null && shift.canCapture(f, shift.user.value!)) _capture(f, shift.moduleOf(f));
   }
 
   /// Abre un formato; antes pide confirmar quién captura, si está configurado.
   Future<void> open(CaptureFormat f) async {
-    if (shift.isFinished(f)) return;
-    final ask = shift.configuration.settings.requirePayrollOnOpen || !shift.userAuthorized;
+    var module = '';
+    if (f.runPerEquipment) {
+      final options = shift.equipmentFor(f), chosen = shift.equipment.value;
+      if (options.isEmpty) return;
+      final known = options.contains(chosen) ? chosen : options.length == 1 ? options.single : null;
+      module = known ?? await EquipmentDialog.show(f) ?? '';
+      if (module.isEmpty || (shift.runOf(f, module: module)?.isFinished ?? false)) return;
+    } else if (shift.isFinished(f)) {
+      return;
+    }
+    final ask = shift.configuration.settings.requirePayrollOnOpen ||
+        !shift.userAuthorized ||
+        !shift.canCapture(f, shift.user.value!);
     if (ask && !await UserDialog.show(f)) return;
-    await _capture(f);
+    await _capture(f, module);
   }
 
-  Future<void> _capture(CaptureFormat f) async {
-    shift.openCapture(f);
+  Future<void> _capture(CaptureFormat f, String module) async {
+    shift.openCapture(f, module: module);
     await Get.toNamed<void>(Routes.capture);
   }
 }

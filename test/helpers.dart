@@ -106,7 +106,7 @@ class TestTablet {
 
   /// Sin calcular la huella, que en las pruebas de pantalla solo las haría lentas.
   static Future<AppUser?> _match(String payroll, List<AppUser> users) async {
-    const names = {'20481': 'Ana Torres', '20517': 'Raúl Méndez'};
+    const names = {'20481': 'Ana Torres', '20517': 'Raúl Méndez', '20702': 'Jorge Lara'};
     return users.where((u) => u.name == names[payroll]).firstOrNull;
   }
 
@@ -254,6 +254,7 @@ Future<void> logIn(WidgetTester tester, String payroll) async {
 /// Inicio, confirmar persona y captura.
 Future<void> openFormat(WidgetTester tester, String id, {String user = 'Ana'}) async {
   await tapKey(tester, 'open-$id');
+  if (find.byKey(const ValueKey('module-Módulo 1')).evaluate().isNotEmpty) await tapKey(tester, 'module-Módulo 1');
   await tapText(tester, 'Continuar como $user');
 }
 

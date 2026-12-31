@@ -41,7 +41,9 @@ class CaptureHeader extends StatelessWidget {
           SizedBox(width: _inspection ? 16 : 24),
           Expanded(
             child: MediaQuery.sizeOf(context).width > 1100
-                ? Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: _inspection ? 12 : 16, children: [
+                ? c.format.header.length > 4
+                    ? _rows()
+                    : Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: _inspection ? 12 : 16, children: [
                     for (final (i, h) in c.format.header.indexed)
                       Expanded(flex: _inspection ? const [135, 70, 110, 110][i % 4] : 1, child: _item(h)),
                   ])
@@ -49,6 +51,16 @@ class CaptureHeader extends StatelessWidget {
           ),
         ]),
       );
+
+  /// Con muchos datos van en dos filas.
+  Widget _rows() {
+    final items = c.format.header, half = (items.length + 1) ~/ 2;
+    Widget row(List<HeaderItem> list) => Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
+          for (final h in list) Expanded(child: _item(h)),
+          for (var i = list.length; i < half; i++) const Expanded(child: SizedBox()),
+        ]);
+    return Column(spacing: 8, children: [row(items.sublist(0, half)), row(items.sublist(half))]);
+  }
 
   Widget _arrow(IconShape icon, String label, VoidCallback onTap) => Tappable(
         onTap: onTap,
@@ -59,18 +71,15 @@ class CaptureHeader extends StatelessWidget {
       );
 
   Widget _item(HeaderItem h) {
-    final options = switch (h.source) {
-      HeaderSource.equipment => c.equipmentOptions,
-      HeaderSource.group => c.configuration.groups,
-      _ => null,
-    };
+    final options = c.optionsOf(h);
+    final failed = c.errors.any((e) => e.fieldIds.contains(h.id));
     final value = c.headerValue(h);
     // Lo que se toca mide 44 px y no 40: la diferencia sale del espacio.
     final spacing = h.editable || options != null ? 0.0 : 4.0;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: spacing, children: [
       Text(h.label.toUpperCase(),
           style: appText(11, 14, weight: w700, color: AppColors.navy).copyWith(letterSpacing: .4)),
-      if (h.editable)
+      if (h.editable && options == null)
         _editable(h, value)
       else if (options == null)
         ConstrainedBox(
@@ -96,11 +105,13 @@ class CaptureHeader extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.card,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.borderStrong, width: 2),
+            border: Border.all(color: failed ? AppColors.error : AppColors.borderStrong, width: 2),
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
-              value: value,
+              key: ValueKey('choice-${h.id}'),
+              value: value.isEmpty ? null : value,
+              hint: Text(options.isEmpty ? 'Sin líderes' : 'Elegir', maxLines: 1, softWrap: false),
               isExpanded: true,
               isDense: false,
               icon: const Padding(
@@ -110,10 +121,11 @@ class CaptureHeader extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               style: appText(15, 20, weight: w600, color: AppColors.navy).copyWith(fontFamily: 'Nunito Sans'),
               items: [
-                for (final o in options)
+                // Lo ya elegido se ve aunque haya salido de la lista.
+                for (final o in {...options, if (value.isNotEmpty) value})
                   DropdownMenuItem(value: o, child: Text(o, maxLines: 1, softWrap: false, overflow: TextOverflow.clip)),
               ],
-              onChanged: (v) => c.setHeader(h.source, v!),
+              onChanged: (v) => c.setHeader(h, v!),
             ),
           ),
         ),

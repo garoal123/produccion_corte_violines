@@ -59,7 +59,11 @@ lib/
 
 **No hay código por formato.** Las secciones, los campos, el encabezado y las reglas salen de `GET home/`. `home_adapter.dart` los traduce a la forma de `assets/demo/configuration.json`, que es la que leen las pantallas.
 
-Un formato puede llenarse desde otro (`link`): «Inocuidad de kits» de Costura toma la orden y el número de cada kit que Corte entregó en «Kits a Costura».
+Dos formatos pueden estar vinculados (`link`): lo que se captura en «Kits a Costura» sale «Por verificar» en «Inocuidad de kits», y al revés. Al tocarlo se copian la orden, el número de kit y el módulo.
+
+**Tablas.** Una sección puede tener varios renglones, como los operadores de «Horario de producción», o fichas, como su bitácora. `logic/table_rows.dart` hace las cuentas y `sections/table_section.dart` las muestra. La hora siguiente empieza con los mismos operadores.
+
+**Un turno por módulo.** En los formatos de Costura cada módulo o línea se captura y se termina por separado; se elige antes de empezar. «Limpieza Costura» pide todas las máquinas del módulo y propone la disposición de cada una con las horas capturadas en «Horario de producción» (`logic/machine_disposition.dart`).
 
 ## Cómo trabaja sin red
 
@@ -73,17 +77,18 @@ Un formato puede llenarse desde otro (`link`): «Inocuidad de kits» de Costura 
 - **Descarga.** Al abrir la app, al volver la red y cada 5 minutos.
 - **Borrado.** Solo se borra lo que el servidor confirmó, después de `settings.retention_days` días (la API no lo manda: son 30).
 - **Ingreso.** Al abrir la app siempre se teclea la nómina, de 5 dígitos; la sesión no se conserva. Se compara con las huellas de la tableta. Si no está y hay red, se actualiza la lista de usuarios antes de rechazarla (5 s como máximo).
-- **Nómina.** Se compara en la tableta con la huella que manda la plataforma (PBKDF2) y nunca se envía; por eso no se usa `access/`. La clave del servidor va en el almacén seguro del sistema.
+- **Permisos.** La plataforma dice quién captura cada formato; a los demás se les avisa al dar su nómina.
+- **Consecutivos.** El número de kit sigue la cuenta de cada orden, también con los que no se han enviado. Dos tabletas sin red pueden repetir un número; se puede corregir.
+- **Nómina.** Se compara en la tableta con la huella que manda la plataforma (PBKDF2) y nunca se envía; por eso no se usa `access/`. Las nóminas que un formato pide como dato (operadores, quien entrega o recibe un kit) sí se guardan y se envían con el registro. La clave del servidor va en el almacén seguro del sistema.
 - **Herencia.** Las órdenes con sus medidas y lo último de cada código SAP se recuerdan entre turnos. Las medidas, las secciones semanales y los formatos vinculados también se comparten entre tabletas.
 
 ## La API
 
 Se usan dos llamadas, con la clave en `X-Api-Key`: `GET home/` (con ETag) y `POST sync/`. `test/fake_platform.dart` imita sus respuestas según la guía, y `test/fixtures/home.json` es un `home/` de ejemplo. Ninguna prueba toca un servidor real.
 
-La API no trae estos datos y la app los resuelve así:
+La app sigue la guía del 30 de diciembre de 2026. Lo que la guía no resuelve, o la app hace distinto:
 
-- **Grupo (A, B o C):** no viene; se envía el nombre del turno, como en la guía.
-- **Orden, folio y descripción del material:** no vienen marcados; se reconocen por el nombre del campo. Si cambian de nombre en la plataforma, dejan de heredarse.
+- **Orden, folio y descripción del material:** no siempre vienen marcados; se reconocen por el nombre del campo. Si cambian de nombre en la plataforma, dejan de heredarse.
 - **Cambio de versión:** la guía pide usar la versión nueva en los registros siguientes; la app termina el turno con la versión con la que empezó.
 
 En la web, `web/sqlite3.wasm` (sqlite3 3.9.4) y `web/drift_worker.js` (drift 2.36.0) deben ser de la misma versión que los paquetes.
@@ -105,7 +110,7 @@ La app sigue el artboard «Tableta» publicado al 24 de diciembre de 2026, con s
 - **Revisiones a medio turno:** al empezar tarde, la app propone la primera franja del turno y no la de la hora actual, como el prototipo.
 - **Escanear etiqueta:** falta usar la cámara y leer los códigos; con el servidor simulado devuelve una etiqueta de ejemplo y con la plataforma el botón no sale.
 - **Personas:** quien captura debe tener su nómina registrada en la plataforma.
-- **Limpieza Costura (FCD-00209):** el formato llega sin actividades; las tres que se ven son ejemplos del prototipo.
+- **Limpieza Costura (FCD-00209):** la plataforma todavía manda tres actividades de ejemplo, «por definir».
 - **Turno 3:** la regla de «hora de término posterior al inicio» bloquea una actividad que cruza la medianoche (23:30 a 00:30).
 - **Inspecciones por equipo:** las franjas se llevan por formato, así que Violinera 1 y Violinera 2 comparten las mismas.
 

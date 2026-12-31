@@ -701,6 +701,18 @@ class $ShiftRunsTable extends ShiftRuns
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _equipmentMeta = const VerificationMeta(
+    'equipment',
+  );
+  @override
+  late final GeneratedColumn<String> equipment = GeneratedColumn<String>(
+    'equipment',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _configurationVersionMeta =
       const VerificationMeta('configurationVersion');
   @override
@@ -790,6 +802,7 @@ class $ShiftRunsTable extends ShiftRuns
     formatId,
     shiftId,
     shiftDate,
+    equipment,
     configurationVersion,
     startedAt,
     finishedAt,
@@ -850,6 +863,12 @@ class $ShiftRunsTable extends ShiftRuns
     } else if (isInserting) {
       context.missing(_shiftDateMeta);
     }
+    if (data.containsKey('equipment')) {
+      context.handle(
+        _equipmentMeta,
+        equipment.isAcceptableOrUnknown(data['equipment']!, _equipmentMeta),
+      );
+    }
     if (data.containsKey('configuration_version')) {
       context.handle(
         _configurationVersionMeta,
@@ -906,7 +925,7 @@ class $ShiftRunsTable extends ShiftRuns
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
   List<Set<GeneratedColumn>> get uniqueKeys => [
-    {workCenterId, formatId, shiftDate, shiftId},
+    {workCenterId, formatId, shiftDate, shiftId, equipment},
   ];
   @override
   ShiftRunRow map(Map<String, dynamic> data, {String? tablePrefix}) {
@@ -931,6 +950,10 @@ class $ShiftRunsTable extends ShiftRuns
       shiftDate: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}shift_date'],
+      )!,
+      equipment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}equipment'],
       )!,
       configurationVersion: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -978,6 +1001,9 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
   /// Día en que empezó el turno, «AAAA-MM-DD».
   final String shiftDate;
 
+  /// Módulo o línea, si el formato lleva un turno por cada uno; si no, vacío.
+  final String equipment;
+
   /// Versión con la que empezó y con la que termina.
   final String configurationVersion;
   final DateTime startedAt;
@@ -998,6 +1024,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
     required this.formatId,
     required this.shiftId,
     required this.shiftDate,
+    required this.equipment,
     required this.configurationVersion,
     required this.startedAt,
     this.finishedAt,
@@ -1014,6 +1041,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
     map['format_id'] = Variable<String>(formatId);
     map['shift_id'] = Variable<String>(shiftId);
     map['shift_date'] = Variable<String>(shiftDate);
+    map['equipment'] = Variable<String>(equipment);
     map['configuration_version'] = Variable<String>(configurationVersion);
     map['started_at'] = Variable<DateTime>(startedAt);
     if (!nullToAbsent || finishedAt != null) {
@@ -1039,6 +1067,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
       formatId: Value(formatId),
       shiftId: Value(shiftId),
       shiftDate: Value(shiftDate),
+      equipment: Value(equipment),
       configurationVersion: Value(configurationVersion),
       startedAt: Value(startedAt),
       finishedAt: finishedAt == null && nullToAbsent
@@ -1068,6 +1097,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
       formatId: serializer.fromJson<String>(json['formatId']),
       shiftId: serializer.fromJson<String>(json['shiftId']),
       shiftDate: serializer.fromJson<String>(json['shiftDate']),
+      equipment: serializer.fromJson<String>(json['equipment']),
       configurationVersion: serializer.fromJson<String>(
         json['configurationVersion'],
       ),
@@ -1088,6 +1118,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
       'formatId': serializer.toJson<String>(formatId),
       'shiftId': serializer.toJson<String>(shiftId),
       'shiftDate': serializer.toJson<String>(shiftDate),
+      'equipment': serializer.toJson<String>(equipment),
       'configurationVersion': serializer.toJson<String>(configurationVersion),
       'startedAt': serializer.toJson<DateTime>(startedAt),
       'finishedAt': serializer.toJson<DateTime?>(finishedAt),
@@ -1104,6 +1135,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
     String? formatId,
     String? shiftId,
     String? shiftDate,
+    String? equipment,
     String? configurationVersion,
     DateTime? startedAt,
     Value<DateTime?> finishedAt = const Value.absent(),
@@ -1117,6 +1149,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
     formatId: formatId ?? this.formatId,
     shiftId: shiftId ?? this.shiftId,
     shiftDate: shiftDate ?? this.shiftDate,
+    equipment: equipment ?? this.equipment,
     configurationVersion: configurationVersion ?? this.configurationVersion,
     startedAt: startedAt ?? this.startedAt,
     finishedAt: finishedAt.present ? finishedAt.value : this.finishedAt,
@@ -1134,6 +1167,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
       formatId: data.formatId.present ? data.formatId.value : this.formatId,
       shiftId: data.shiftId.present ? data.shiftId.value : this.shiftId,
       shiftDate: data.shiftDate.present ? data.shiftDate.value : this.shiftDate,
+      equipment: data.equipment.present ? data.equipment.value : this.equipment,
       configurationVersion: data.configurationVersion.present
           ? data.configurationVersion.value
           : this.configurationVersion,
@@ -1158,6 +1192,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
           ..write('formatId: $formatId, ')
           ..write('shiftId: $shiftId, ')
           ..write('shiftDate: $shiftDate, ')
+          ..write('equipment: $equipment, ')
           ..write('configurationVersion: $configurationVersion, ')
           ..write('startedAt: $startedAt, ')
           ..write('finishedAt: $finishedAt, ')
@@ -1176,6 +1211,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
     formatId,
     shiftId,
     shiftDate,
+    equipment,
     configurationVersion,
     startedAt,
     finishedAt,
@@ -1193,6 +1229,7 @@ class ShiftRunRow extends DataClass implements Insertable<ShiftRunRow> {
           other.formatId == this.formatId &&
           other.shiftId == this.shiftId &&
           other.shiftDate == this.shiftDate &&
+          other.equipment == this.equipment &&
           other.configurationVersion == this.configurationVersion &&
           other.startedAt == this.startedAt &&
           other.finishedAt == this.finishedAt &&
@@ -1208,6 +1245,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
   final Value<String> formatId;
   final Value<String> shiftId;
   final Value<String> shiftDate;
+  final Value<String> equipment;
   final Value<String> configurationVersion;
   final Value<DateTime> startedAt;
   final Value<DateTime?> finishedAt;
@@ -1222,6 +1260,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
     this.formatId = const Value.absent(),
     this.shiftId = const Value.absent(),
     this.shiftDate = const Value.absent(),
+    this.equipment = const Value.absent(),
     this.configurationVersion = const Value.absent(),
     this.startedAt = const Value.absent(),
     this.finishedAt = const Value.absent(),
@@ -1237,6 +1276,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
     required String formatId,
     required String shiftId,
     required String shiftDate,
+    this.equipment = const Value.absent(),
     required String configurationVersion,
     required DateTime startedAt,
     this.finishedAt = const Value.absent(),
@@ -1258,6 +1298,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
     Expression<String>? formatId,
     Expression<String>? shiftId,
     Expression<String>? shiftDate,
+    Expression<String>? equipment,
     Expression<String>? configurationVersion,
     Expression<DateTime>? startedAt,
     Expression<DateTime>? finishedAt,
@@ -1273,6 +1314,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
       if (formatId != null) 'format_id': formatId,
       if (shiftId != null) 'shift_id': shiftId,
       if (shiftDate != null) 'shift_date': shiftDate,
+      if (equipment != null) 'equipment': equipment,
       if (configurationVersion != null)
         'configuration_version': configurationVersion,
       if (startedAt != null) 'started_at': startedAt,
@@ -1291,6 +1333,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
     Value<String>? formatId,
     Value<String>? shiftId,
     Value<String>? shiftDate,
+    Value<String>? equipment,
     Value<String>? configurationVersion,
     Value<DateTime>? startedAt,
     Value<DateTime?>? finishedAt,
@@ -1306,6 +1349,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
       formatId: formatId ?? this.formatId,
       shiftId: shiftId ?? this.shiftId,
       shiftDate: shiftDate ?? this.shiftDate,
+      equipment: equipment ?? this.equipment,
       configurationVersion: configurationVersion ?? this.configurationVersion,
       startedAt: startedAt ?? this.startedAt,
       finishedAt: finishedAt ?? this.finishedAt,
@@ -1334,6 +1378,9 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
     }
     if (shiftDate.present) {
       map['shift_date'] = Variable<String>(shiftDate.value);
+    }
+    if (equipment.present) {
+      map['equipment'] = Variable<String>(equipment.value);
     }
     if (configurationVersion.present) {
       map['configuration_version'] = Variable<String>(
@@ -1372,6 +1419,7 @@ class ShiftRunsCompanion extends UpdateCompanion<ShiftRunRow> {
           ..write('formatId: $formatId, ')
           ..write('shiftId: $shiftId, ')
           ..write('shiftDate: $shiftDate, ')
+          ..write('equipment: $equipment, ')
           ..write('configurationVersion: $configurationVersion, ')
           ..write('startedAt: $startedAt, ')
           ..write('finishedAt: $finishedAt, ')
@@ -4384,6 +4432,7 @@ typedef $$ShiftRunsTableCreateCompanionBuilder = ShiftRunsCompanion Function({
   required String formatId,
   required String shiftId,
   required String shiftDate,
+  Value<String> equipment,
   required String configurationVersion,
   required DateTime startedAt,
   Value<DateTime?> finishedAt,
@@ -4399,6 +4448,7 @@ typedef $$ShiftRunsTableUpdateCompanionBuilder = ShiftRunsCompanion Function({
   Value<String> formatId,
   Value<String> shiftId,
   Value<String> shiftDate,
+  Value<String> equipment,
   Value<String> configurationVersion,
   Value<DateTime> startedAt,
   Value<DateTime?> finishedAt,
@@ -4521,6 +4571,11 @@ class $$ShiftRunsTableFilterComposer
 
   ColumnFilters<String> get shiftDate => $composableBuilder(
     column: $table.shiftDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get equipment => $composableBuilder(
+    column: $table.equipment,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4687,6 +4742,11 @@ class $$ShiftRunsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get equipment => $composableBuilder(
+    column: $table.equipment,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get startedAt => $composableBuilder(
     column: $table.startedAt,
     builder: (column) => ColumnOrderings(column),
@@ -4766,6 +4826,9 @@ class $$ShiftRunsTableAnnotationComposer
 
   GeneratedColumn<String> get shiftDate =>
       $composableBuilder(column: $table.shiftDate, builder: (column) => column);
+
+  GeneratedColumn<String> get equipment =>
+      $composableBuilder(column: $table.equipment, builder: (column) => column);
 
   GeneratedColumn<DateTime> get startedAt =>
       $composableBuilder(column: $table.startedAt, builder: (column) => column);
@@ -4926,6 +4989,7 @@ class $$ShiftRunsTableTableManager
                 Value<String> formatId = const Value.absent(),
                 Value<String> shiftId = const Value.absent(),
                 Value<String> shiftDate = const Value.absent(),
+                Value<String> equipment = const Value.absent(),
                 Value<String> configurationVersion = const Value.absent(),
                 Value<DateTime> startedAt = const Value.absent(),
                 Value<DateTime?> finishedAt = const Value.absent(),
@@ -4940,6 +5004,7 @@ class $$ShiftRunsTableTableManager
                 formatId: formatId,
                 shiftId: shiftId,
                 shiftDate: shiftDate,
+                equipment: equipment,
                 configurationVersion: configurationVersion,
                 startedAt: startedAt,
                 finishedAt: finishedAt,
@@ -4956,6 +5021,7 @@ class $$ShiftRunsTableTableManager
                 required String formatId,
                 required String shiftId,
                 required String shiftDate,
+                Value<String> equipment = const Value.absent(),
                 required String configurationVersion,
                 required DateTime startedAt,
                 Value<DateTime?> finishedAt = const Value.absent(),
@@ -4970,6 +5036,7 @@ class $$ShiftRunsTableTableManager
                 formatId: formatId,
                 shiftId: shiftId,
                 shiftDate: shiftDate,
+                equipment: equipment,
                 configurationVersion: configurationVersion,
                 startedAt: startedAt,
                 finishedAt: finishedAt,

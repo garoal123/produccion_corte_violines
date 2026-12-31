@@ -217,6 +217,9 @@ void main() {
     await tapText(tester, 'Costura');
     await openFormat(tester, 'kit_safety');
     final c = Get.find<CaptureController>();
+    final waiting = c.pending.length;
+    await tapKey(tester, 'pending-${c.pending.first.id}');
+    expect(c.pending, hasLength(waiting - 1)); // ya está en captura
     expect(c.record.value('order'), 'OP-48190');
     expect(c.record.value('kit_number'), '4');
     await tapKey(tester, 'field-arrival_time');
@@ -229,7 +232,6 @@ void main() {
     await tapKey(tester, 'save');
     expect(shift.recordsOf(f), hasLength(4));
     expect(c.isNew, isTrue);
-    expect(c.record.value('kit_number'), '5');
     await closeApp(tester);
   });
 

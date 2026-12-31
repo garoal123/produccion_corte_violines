@@ -1,15 +1,18 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:get/get.dart';
 
 import 'package:production_capture/data/local_store.dart' show QueuedOperation;
 import 'package:production_capture/logic/auto_values.dart';
 import 'package:production_capture/logic/dates.dart';
+import 'package:production_capture/logic/format_link.dart';
 import 'package:production_capture/logic/inspection_schedule.dart';
+import 'package:production_capture/logic/machine_disposition.dart';
 import 'package:production_capture/logic/numbers.dart';
+import 'package:production_capture/logic/order_memory.dart';
 import 'package:production_capture/logic/record_checker.dart';
 import 'package:production_capture/logic/sap_memory.dart';
+import 'package:production_capture/logic/table_rows.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/models/shift_run.dart';
@@ -48,13 +51,14 @@ enum ScanStep { closed, camera, read }
 class CaptureController extends GetxController {
   final _shift = Get.find<ShiftService>();
 
-  final CaptureFormat format = Get.find<ShiftService>().openFormat!;
-  late final RecordChecker checker = _shift.checkerFor(format);
+  /// Al pasar a otro módulo cambian: cada uno lleva su propio turno.
+  late CaptureFormat format;
+  late RecordChecker checker;
   InspectionSchedule? get schedule => checker.schedule;
-  late final AutoValues auto = _shift.autoValuesFor(format);
+  late AutoValues auto;
 
   /// La configuración con la que empezó el turno.
-  late final Configuration configuration = _shift.configurationOf(format);
+  late Configuration configuration;
   SapMemory get sap => _shift.sap;
 
   List<CaptureRecord> get saved => _shift.recordsOf(format);
@@ -85,8 +89,20 @@ class CaptureController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    _equipment = equipmentOptions.first;
     _group = _shift.user.value!.group;
+    _open();
+  }
+
+  /// Abre el turno del formato donde se quedó.
+  void _open() {
+    format = _shift.openFormat!;
+    checker = _shift.checkerFor(format);
+    auto = _shift.autoValuesFor(format);
+    configuration = _shift.configurationOf(format);
+    final module = _shift.moduleOf(format), chosen = _shift.equipment.value;
+    _equipment = module.isNotEmpty
+        ? module
+        : equipmentOptions.contains(chosen) ? chosen : equipmentOptions.firstOrNull ?? '';
     final correction = _shift.correctionOf(format);
     final i = correction == null ? -1 : saved.indexWhere((r) => r.id == correction.record.id);
     if (i >= 0) {
@@ -125,14 +141,11 @@ class CaptureController extends GetxController {
       final last = _lastHeader(h);
       if (last != null) r.header[h.id] = last;
     }
-    final order = format.orderField, unitField = schedule?.plan.unitField;
-    final linked = _shift.fillLinked(format, r);
-    if (unitField != null) {
-      if (!linked) {
-        final last = saved.fold(0, (n, x) => math.max(n, int.tryParse(x.value(unitField)) ?? 0));
-        r.values[unitField] = '${last + 1}';
-        if (order != null && saved.isNotEmpty) r.values[order] = saved.last.value(order);
-      }
+    final order = format.orderField;
+    if (format.numberField != null) {
+      if (order != null && saved.isNotEmpty) r.values[order] = saved.last.value(order);
+      if (!format.isInspection) sap.keepLast(format, r, saved, _shift.orders);
+      _number(r);
     } else if (format.isInspection) {
       final last = order == null ? null : saved.where((x) => x.value(order).isNotEmpty).lastOrNull;
       if (last != null) {
@@ -153,8 +166,65 @@ class CaptureController extends GetxController {
       }
       sap.keepLast(format, r, saved, _shift.orders);
     }
+    _shift.startTables(format, r);
+    _proposeDisposition(r);
     auto.fill(r);
     return r;
+  }
+
+  /// Pone el número que sigue: el de la cuenta de la orden, o uno más que el
+  /// último del turno.
+  void _number(CaptureRecord r) {
+    final field = format.sequenceField;
+    if (field != null) {
+      r.values[field.id] = _shift.nextNumber(format, field, r);
+    } else if (format.numberField case final id?) {
+      final last = saved.fold(0, (n, x) => switch (int.tryParse(x.value(id))) { final v? when v > n => v, _ => n });
+      r.values[id] = '${last + 1}';
+    }
+  }
+
+  // ---- formatos vinculados ----
+
+  /// Lo que falta capturar aquí de lo que ya se capturó en el otro formato.
+  List<LinkedPending> get pending => _shift.pendingOf(format);
+
+  /// Abre un registro nuevo con los datos del otro formato.
+  void openPending(LinkedPending x) {
+    if (_blockedByEdit()) return;
+    final draft = isNew ? record : _shift.draftOf(format)?.record;
+    if (draft != null && _hasData(draft)) {
+      ToastService.to.show(
+          'Guarda o descarta ${noun.pick('el', 'la')} ${noun.singular.toLowerCase()} en captura antes de abrir ${x.name}.',
+          error: true);
+      return;
+    }
+    _shift.keepDraft(format, null);
+    _original = null;
+    record = _blank();
+    _reset();
+    x.fill(record);
+    record.dirty = true;
+    auto.fill(record);
+    _stash();
+    update();
+  }
+
+  // ---- disposición tomada de otro formato ----
+
+  /// Las horas que se capturaron de la máquina en pantalla; null si no hay o el
+  /// formato no toma la disposición de otro.
+  MachineDisposition? get machineHours => _shift.machineDisposition(format, record.equipment, record.slot);
+  String get originName =>
+      configuration.formats.where((f) => f.id == format.dispositionFrom?.formatId).firstOrNull?.shortName ?? '';
+
+  /// Deja elegida la disposición que dicen las horas. El operador la puede cambiar.
+  void _proposeDisposition(CaptureRecord r) {
+    if (format.dispositionFrom == null) return;
+    final known = _shift.machineDisposition(format, r.equipment, r.slot);
+    r
+      ..disposition = format.dispositions.where((d) => d.id == known?.id).firstOrNull?.label ?? ''
+      ..dispositionSource = known == null ? 'manual' : 'interpreted';
   }
 
   /// Por unidad ya no hay nada nuevo que capturar cuando están todas.
@@ -162,7 +232,7 @@ class CaptureController extends GetxController {
   int get _count => saved.length + (canStartNew ? 1 : 0);
 
   void _openNew({bool focus = false}) {
-    if (!canStartNew) return _openSaved(saved.length - 1);
+    if (!canStartNew && saved.isNotEmpty) return _openSaved(saved.length - 1);
     _original = null;
     final draft = _shift.draftOf(format);
     record = draft?.record ?? _blank();
@@ -248,9 +318,7 @@ class CaptureController extends GetxController {
 
   String nameOf(CaptureRecord r, int i) {
     final plan = schedule?.plan;
-    if (plan?.unitField case final field?) {
-      return '${noun.singular} ${r.value(field).isEmpty ? i + 1 : r.value(field)}';
-    }
+    if (format.numberField != null) return format.numberedName(r) ?? '${noun.singular} ${i + 1}';
     if (format.byUnit) return '${plan!.unitPrefix}${schedule!.label(r.slot)}';
     if (schedule != null) return '${noun.singular} ${schedule!.label(r.slot)}';
     final own = noun.nameField == null ? '' : r.value(noun.nameField!).trim();
@@ -268,6 +336,18 @@ class CaptureController extends GetxController {
 
   // ---- encabezado ----
   List<String> get equipmentOptions => _shift.equipmentFor(format);
+
+  /// Lo que se puede elegir en un dato del encabezado; null si no es una lista.
+  List<String>? optionsOf(HeaderItem h) => switch (h.source) {
+        HeaderSource.equipment => equipmentOptions,
+        HeaderSource.group => h.options.isEmpty ? configuration.groups : h.options,
+        _ when h.isLeader => _shift.leadersFor(format, h.id),
+        _ when h.isChoice => h.options,
+        _ => null,
+      };
+
+  /// Los líderes salen de la plataforma y pueden cambiar a medio turno.
+  List<String> fieldOptions(FormatField f) => f.isLeader ? _shift.leadersFor(format, f.id) : f.options;
 
   String headerValue(HeaderItem h) => switch (h.source) {
         HeaderSource.fixed => h.editable ? _editableHeader(h) : h.value,
@@ -293,17 +373,35 @@ class CaptureController extends GetxController {
   /// Lo que se corrigió en este registro, o lo del último que se guardó.
   String _editableHeader(HeaderItem h) =>
       record.header[h.id] ?? (h.inherited ? _lastHeader(h) : null) ?? h.value;
-  String? _lastHeader(HeaderItem h) => saved.where((r) => r.header.containsKey(h.id)).lastOrNull?.header[h.id];
+  String? _lastHeader(HeaderItem h) =>
+      saved.where((r) => r.header.containsKey(h.id) && !idleOf(r)).lastOrNull?.header[h.id];
 
-  void setHeader(HeaderSource source, String v) {
-    if (source == HeaderSource.equipment) {
+  void setHeader(HeaderItem h, String v) {
+    if (h.source == HeaderSource.equipment) {
+      if (format.runPerEquipment) return _switchModule(v);
       _equipment = record.equipment = v;
-    } else {
+    } else if (h.source == HeaderSource.group) {
       _group = record.group = v;
+    } else {
+      return _change((r) => r.header[h.id] = v);
     }
     if (!isNew) record.dirty = true;
     auto.fill(record);
     _stash();
+    update();
+  }
+
+  /// Cada módulo o línea lleva su turno: se guarda lo que está en pantalla y se
+  /// abre el del otro.
+  void _switchModule(String module) {
+    if (module == _shift.moduleOf(format) || _blockedByEdit()) return;
+    if (_shift.runOf(format, module: module)?.isFinished ?? false) {
+      ToastService.to.show('El turno de $module ya se terminó.', error: true);
+      return;
+    }
+    _stash();
+    _shift.switchModule(format, module);
+    _open();
     update();
   }
 
@@ -348,6 +446,7 @@ class CaptureController extends GetxController {
       _openNew();
     }
     record.slot = slot.id;
+    _proposeDisposition(record);
     sectionId = _firstPending();
     target = null;
     _stash();
@@ -358,9 +457,17 @@ class CaptureController extends GetxController {
   void _change(void Function(CaptureRecord r) fn) {
     final orderField = format.orderField;
     final before = orderField == null ? '' : record.value(orderField);
+    final sequence = format.sequenceField;
+    String counted() => sequence == null ? '' : format.readRef(record, sequence.resetsBy).trim().toLowerCase();
+    final count = counted();
     fn(record);
     record.dirty = true;
     if (isNew) {
+      // Cada orden lleva su cuenta; al corregir un registro conserva su número.
+      if (counted() != count) {
+        _number(record);
+        record.linkedFields.remove(sequence!.id);
+      }
       if (orderField != null && record.value(orderField) != before) {
         schedule?.inherit(record, saved, _shift.orders);
         sap.keepLast(format, record, saved, _shift.orders);
@@ -371,6 +478,44 @@ class CaptureController extends GetxController {
     _stash();
     update();
   }
+
+  /// Marca o quita «No aplica» en una medida que el producto puede no llevar.
+  void toggleNotApplicable(FormatField f) {
+    final on = record.actual[f.id] == notApplicableText;
+    if (target?.id == f.id) target = null;
+    _change((r) => setSpecification(f, r, on ? '' : notApplicableText));
+  }
+
+  // ---- tablas ----
+  List<RecordRow> rowsOf(FormatSection s) => record.tables[s.id] ?? const [];
+
+  void addRow(FormatSection s) {
+    final rows = rowsOf(s);
+    if (rows.length >= FormatSection.maxRows) {
+      ToastService.to.show('Ya son ${FormatSection.maxRows} renglones, el máximo.', error: true);
+      return;
+    }
+    _change((r) => (r.tables[s.id] ??= []).add(RecordRow()));
+    final first = s.fields.firstOrNull;
+    if (first != null) focus(InputTarget.cell(s.id, rowsOf(s).length - 1, first.id));
+  }
+
+  void removeRow(FormatSection s, int row) {
+    if (target?.kind == TargetKind.cell) target = null;
+    _change((r) => r.tables[s.id]!.removeAt(row));
+  }
+
+  void setRowDisposition(FormatSection s, int row, Disposition d) {
+    if (target?.kind == TargetKind.cell) target = null;
+    _change((r) => r.tables[s.id]![row].disposition = d.label);
+  }
+
+  void setCell(InputTarget t, String v) => _change((r) => t.write(r, v));
+
+  /// «Turno 243»: lo que lleva ese operador, o todo el módulo sin [row].
+  String shiftTotal(FormatSection s, FormatField f, [RecordRow? row]) =>
+      trimNumber(TableRows.shiftTotal(format, s, f.id, record, saved, like: row));
+  String hourTotal(FormatSection s, FormatField f) => trimNumber(TableRows.sum(format, s, f.id, [record]));
 
   void selectOption(FormatField f, String option) => _change((r) => r.values[f.id] = option);
   void answerPoint(FormatField f, PointAnswer a) => _change((r) => r.points[f.id] = a);
@@ -395,7 +540,12 @@ class CaptureController extends GetxController {
       record.disposition.isEmpty ? d == format.dispositions.first : d.label == record.disposition;
   void setDisposition(Disposition d) {
     target = null;
-    _change((r) => r.disposition = d.label);
+    _change((r) {
+      r.disposition = d.label;
+      if (format.dispositionFrom != null) {
+        r.dispositionSource = d.id == machineHours?.id ? 'interpreted' : 'manual';
+      }
+    });
   }
 
   // ---- código SAP ----
@@ -524,6 +674,12 @@ class CaptureController extends GetxController {
       case TargetKind.value:
         final f = field();
         return KeyboardField(label: '${f.label}${f.required ? ' · obligatorio' : ''}', type: f.type, unit: f.unit);
+      case TargetKind.cell:
+        final f = field(), s = format.sections.firstWhere((s) => s.id == t.catalog);
+        return KeyboardField(
+            label: '${s.rowName} ${t.row + 1} · ${f.label}${f.required ? ' · obligatorio' : ''}',
+            type: f.type,
+            unit: f.unit);
       case TargetKind.specification || TargetKind.actual:
         final f = field();
         final what = t.kind == TargetKind.specification ? 'medida específica' : 'medida real';
@@ -619,9 +775,17 @@ class CaptureController extends GetxController {
           for (final id in s.catalogs)
             for (final code in (record.keys[id]?.keys.toList() ?? <String>[])..sort()) InputTarget.key(id, code),
         ],
+      // Lo que viene lleno de la hora anterior se salta.
+      SectionType.table => [
+          for (final (i, row) in rowsOf(s).indexed)
+            for (final f in TableRows.asked(format, s, row))
+              if (InputTarget.cell(s.id, i, f.id) case final t
+                  when f.type != FieldType.select && (t == target || row.value(f.id).isEmpty || !f.carryOver))
+                t,
+        ],
       // La específica ya heredada se salta; las opcionales vacías también.
       SectionType.measures => [
-          for (final f in s.fields) ...[
+          for (final f in s.fields.where((f) => record.actual[f.id] != notApplicableText)) ...[
             if (!f.fixedRange &&
                 f.target.isEmpty &&
                 (target == InputTarget.specification(f.id) ||
@@ -657,7 +821,13 @@ class CaptureController extends GetxController {
       sectionId = missing.first.sectionId;
       target = missing.first.target;
       shiftKey = accentKey = false;
-      ToastService.to.show('Falta: ${missingText(missing, 3)}', error: true);
+      // Sin líderes en la lista no hay qué elegir: lo resuelve quien administra.
+      final noLeaders = format.header.any(
+          (h) => h.isLeader && h.required && headerValue(h).isEmpty && _shift.leadersFor(format, h.id).isEmpty);
+      ToastService.to.show(
+          'Falta: ${missingText(missing, 3)}'
+          '${noLeaders ? '. No hay líderes registrados: pide que los den de alta en la plataforma.' : ''}',
+          error: true);
       update();
       return;
     }
@@ -681,11 +851,21 @@ class CaptureController extends GetxController {
   void _tidy() {
     record.sapQuery = '';
     record.linkedFields.clear();
+    for (final rows in record.tables.values) {
+      rows.removeWhere((r) => r.isEmpty);
+    }
+    // En paro solo queda quién y en qué máquina.
+    for (final s in sections.where((s) => s.rowDisposition)) {
+      for (final row in rowsOf(s)) {
+        final asked = {for (final f in TableRows.asked(format, s, row)) f.id};
+        row.values.removeWhere((id, _) => !asked.contains(id));
+      }
+    }
     for (final h in format.header) {
       if (h.editable) record.header[h.id] = _editableHeader(h);
     }
     // Un campo que copia a otro no cuenta como captura de su sección.
-    for (final s in sections) {
+    for (final s in sections.where((s) => s.type != SectionType.table)) {
       final automatic = s.fields.where((f) => f.sameAs != null);
       if (s.fields.every((f) => f.automatic || record.value(f.id).trim().isEmpty)) {
         for (final f in automatic) {
@@ -723,15 +903,25 @@ class CaptureController extends GetxController {
     }
     target = null;
     update();
+    final left = missingUnits;
+    if (left.isNotEmpty) {
+      ToastService.to.show(
+        '${left.length == 1 ? 'Falta 1 ${noun.singular.toLowerCase()}' : 'Faltan ${left.length} ${noun.plural.toLowerCase()}'}: '
+        '${left.take(3).join(', ')}${left.length > 3 ? ' y ${left.length - 3} más' : ''}. '
+        'Este formato pide todas antes de terminar el turno.',
+        error: true,
+      );
+      return;
+    }
     final open = schedule == null || schedule!.plan.unitsOptional
         ? 0
         : schedule!.slots.where((s) => !saved.any((r) => r.slot == s.id)).length;
     final sync = Get.find<SyncService>();
     final online = sync.status.value == ConnectionStatus.online;
     final ok = await FinishDialog.show(
-      formatName: format.shortName,
+      formatName: format.runPerEquipment ? '${format.shortName} · ${_shift.moduleOf(format)}' : format.shortName,
       savedText: noun.count(saved.length),
-      message: '${open == 0 ? '' : format.byUnit ? '${open == 1 ? 'Falta' : 'Faltan'} $open por capturar. ' : open == 1 ? 'Queda 1 revisión sin capturar. ' : 'Quedan $open revisiones sin capturar. '}'
+      message: '$_review${open == 0 ? '' : format.byUnit ? '${open == 1 ? 'Falta' : 'Faltan'} $open por capturar. ' : open == 1 ? 'Queda 1 revisión sin capturar. ' : 'Quedan $open revisiones sin capturar. '}'
           '${saved.isEmpty ? 'Sin registros no se envía nada. ' : 'Al terminar, el turno llega a la plataforma como Cerrado para que Producción lo revise. Después ya no se puede corregir.'}'
           '${online ? '' : ' Ahora no hay conexión: se guarda en la tableta y se envía solo cuando vuelva.'}',
     );
@@ -746,6 +936,34 @@ class CaptureController extends GetxController {
     // Primero aparece como pendiente; el envío corre aparte.
     await sync.refreshOutbox();
     unawaited(sync.sync(download: false));
+  }
+
+  /// Las unidades sin capturar, si el formato las pide todas. Se revisa aquí
+  /// porque también aplica sin red.
+  List<String> get missingUnits {
+    if (!format.requireAllUnits || !format.byUnit) return const [];
+    final plan = schedule!.plan;
+    final slots = plan.perMachine ? _shift.machinesOf(format, _shift.moduleOf(format)) : [for (final s in schedule!.slots) s.id];
+    return [
+      for (final id in slots)
+        if (!saved.any((r) => r.slot == id)) '${plan.numbered ? plan.unitPrefix : ''}${plan.perMachine ? '${_shift.moduleOf(format)} · ' : ''}$id',
+    ];
+  }
+
+  /// Lo que conviene revisar antes de terminar. Nada de esto lo impide.
+  String get _review {
+    final events = [
+      for (final r in saved)
+        for (final s in format.sections) if (s.type == SectionType.table && TableRows.open(s, r) > 0) nameOf(r, 0),
+    ];
+    final working = [
+      for (final r in saved)
+        if (idleOf(r) && (_shift.machineDisposition(format, r.equipment, r.slot)?.produced ?? false)) nameOf(r, 0),
+    ];
+    return [
+      if (events.isNotEmpty) 'Hay eventos sin término en ${events.join(', ')}. ',
+      if (working.isNotEmpty) '${working.join(', ')}: en paro, pero $originName tiene producción. ',
+    ].join();
   }
 
   // ---- textos del cierre ----

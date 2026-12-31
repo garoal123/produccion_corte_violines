@@ -27,6 +27,25 @@ class RollLabel {
   Json toJson() => {..._data};
 }
 
+/// Lo que va en una medida que el producto no lleva.
+const notApplicableText = 'N/A';
+
+/// Un renglón de una tabla: un operador o un evento.
+class RecordRow {
+  RecordRow({this.disposition = '', Map<String, String> values = const {}}) : values = {...values};
+  RecordRow.fromJson(Json j)
+      : this(disposition: j['disposition'] as String? ?? '', values: (j['values'] as Json).cast());
+
+  Json toJson() => {'disposition': disposition, 'values': {...values}};
+  RecordRow copy() => RecordRow(disposition: disposition, values: values);
+
+  /// Vacía es la primera, como en el registro.
+  String disposition;
+  final Map<String, String> values;
+  String value(String id) => values[id] ?? '';
+  bool get isEmpty => values.values.every((v) => v.trim().isEmpty);
+}
+
 /// Un registro del turno: un rollo, una actividad, un kit o una revisión.
 /// Los valores se guardan como texto, tal como se teclearon.
 class CaptureRecord {
@@ -45,6 +64,10 @@ class CaptureRecord {
     actual.addAll((j['actual'] as Json).cast());
     header.addAll((j['header'] as Json? ?? const {}).cast());
     (j['points'] as Json).forEach((k, v) => points[k] = PointAnswer.values.byName(v as String));
+    (j['tables'] as Json? ?? const {})
+        .forEach((k, v) => tables[k] = [for (final r in v as List) RecordRow.fromJson(r as Json)]);
+    dispositionSource = j['disposition_source'] as String? ?? '';
+    linkedFolio = j['linked_folio'] as String? ?? '';
     equipment = j['equipment'] as String? ?? '';
     group = j['group'] as String? ?? '';
     capturedBy = j['captured_by'] as String? ?? '';
@@ -79,6 +102,9 @@ class CaptureRecord {
         'captured_by_id': capturedById,
         'captured_by_hash': capturedByHash,
         'disposition': disposition,
+        if (dispositionSource.isNotEmpty) 'disposition_source': dispositionSource,
+        if (linkedFolio.isNotEmpty) 'linked_folio': linkedFolio,
+        if (tables.isNotEmpty) 'tables': {for (final e in tables.entries) e.key: [for (final r in e.value) r.toJson()]},
         'values': {...values},
         'keys': {for (final e in keys.entries) e.key: {...e.value}},
         'specification': {...specification},
@@ -133,6 +159,15 @@ class CaptureRecord {
   /// Disposición elegida; vacía es la primera (producción en curso).
   String disposition = '';
 
+  /// Cómo quedó, si viene de otro formato: «interpreted» o «manual».
+  String dispositionSource = '';
+
+  /// Renglones de cada tabla, por sección.
+  final Map<String, List<RecordRow>> tables = {};
+
+  /// Folio del registro vinculado, para nombrarlo igual: «Kit 41 · K-3301».
+  String linkedFolio = '';
+
   /// Etiqueta escaneada y campos que se llenaron con ella.
   RollLabel? label;
   final Set<String> labelFields = {};
@@ -172,6 +207,8 @@ class CaptureRecord {
       ..capturedById = capturedById
       ..capturedByHash = capturedByHash
       ..disposition = disposition
+      ..dispositionSource = dispositionSource
+      ..linkedFolio = linkedFolio
       ..label = label
       ..recalledFor = recalledFor
       ..recalledOn = recalledOn
@@ -179,6 +216,7 @@ class CaptureRecord {
       ..dirty = dirty;
     r.values.addAll(values);
     keys.forEach((k, v) => r.keys[k] = {...v});
+    tables.forEach((k, v) => r.tables[k] = [for (final x in v) x.copy()]);
     r.specification.addAll(specification);
     r.actual.addAll(actual);
     r.points.addAll(points);
@@ -189,11 +227,29 @@ class CaptureRecord {
   }
 }
 
+const headerRef = 'header:';
+
 /// Lo que toca llenar en un registro.
 extension RecordSections on CaptureFormat {
   /// La máquina o área del registro.
   String equipmentOf(CaptureRecord r) =>
       byUnit && inspection!.unitsAreEquipment ? r.slot : r.equipment;
+
+  /// Lo que hay en [ref]: un campo, o un dato del encabezado con «header:».
+  String readRef(CaptureRecord r, String ref) {
+    if (!ref.startsWith(headerRef)) return r.values[ref] ?? r.actual[ref] ?? r.header[ref] ?? '';
+    final id = ref.substring(headerRef.length);
+    return r.header[id] ?? header.where((h) => h.id == id).firstOrNull?.value ?? '';
+  }
+
+  /// «Kit 41 · K-3301»: el número y el folio. null si el formato no numera así.
+  String? numberedName(CaptureRecord r) {
+    final field = numberField, folioField = noun.nameField;
+    if (field == null || r.value(field).trim().isEmpty) return null;
+    final own = folioField == null || folioField == field ? '' : r.value(folioField).trim();
+    final folio = own.isEmpty ? r.linkedFolio : own;
+    return '${noun.singular} ${r.value(field).trim()}${folio.isEmpty ? '' : ' · $folio'}';
+  }
 
   List<FormatSection> sectionsOf(CaptureRecord r) => sectionsFor(
         equipmentOf(r),

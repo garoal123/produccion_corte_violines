@@ -29,7 +29,7 @@ void main() {
           await tap(tester, icon(AppIcons.home));
         }
       }
-      expect(opened, 12);
+      expect(opened, 13);
       await closeApp(tester);
     });
   }

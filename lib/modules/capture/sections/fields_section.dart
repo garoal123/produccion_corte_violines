@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:production_capture/logic/record_checker.dart';
+import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/models/configuration.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/modules/capture/sections/field_card.dart';
@@ -46,7 +47,7 @@ class FieldsSection extends StatelessWidget {
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
               FieldCaption(f.label, f.required ? 'Obligatorio' : 'Opcional', error: failed.contains(f.id)),
               Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final o in f.options)
+                for (final o in c.fieldOptions(f))
                   ChoiceButton(o, selected: c.record.value(f.id) == o, onTap: () => c.selectOption(f, o)),
               ]),
             ]),
@@ -92,6 +93,12 @@ class FieldsSection extends StatelessWidget {
     );
   }
 
+  /// Por qué dato lleva la cuenta: «Orden de producción».
+  String _countOf(FormatField f) {
+    final id = f.resetsBy.replaceFirst(headerRef, '');
+    return (c.format.header.where((h) => h.id == id).firstOrNull?.label ?? c.format.fieldLabel(id)).toLowerCase();
+  }
+
   String _footer(FormatField f, String value, bool fromLabel) {
     if (f.type == FieldType.sap) {
       if (value.isEmpty) return 'Busca por código o descripción';
@@ -101,6 +108,7 @@ class FieldsSection extends StatelessWidget {
     if (fromLabel) return 'Leído de la etiqueta';
     if (c.record.linkedFields[f.id] case final from? when value.isNotEmpty) return 'Viene de $from · editable';
     if (f.sameAs case final from?) return 'Se toma de ${c.format.fieldLabel(from)}';
+    if (f.sequence) return 'Consecutivo de ${_countOf(f)} · editable';
     if (f.automatic) return f.formula == null ? 'Se llena solo' : 'Se calcula solo';
     return '${f.type.label}${f.type.isNumeric && (f.min != null || f.max != null) ? ' · ${f.rangeText}' : ''}';
   }

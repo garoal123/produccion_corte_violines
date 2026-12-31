@@ -25,6 +25,9 @@ class FakePlatform {
   final folios = <String, String>{};
   final closed = <String>{};
 
+  /// Equipo de cada turno, en los formatos que llevan uno por módulo.
+  final modules = <String, String>{};
+
   List<Json> get formats => (home['formats'] as List).cast();
   List<Json> operationsOf(http.Request r) => ((jsonDecode(r.body) as Json)['operations'] as List).cast();
   Iterable<http.Request> get syncs => requests.where((r) => r.url.path.endsWith('/sync/'));
@@ -62,6 +65,10 @@ class FakePlatform {
     if (o['type'] == 'close_run') {
       final run = o['run'] as String;
       if ((o['record_ids'] as List).any((id) => !records.containsKey(id))) return _reject('records_pending', 'Faltan.');
+      final units = _missingUnits(run);
+      if (units.isNotEmpty) {
+        return _reject('units_pending', 'Para terminar el turno falta: ${units.join(', ')}.', {'missing_units': units});
+      }
       closed.add(run);
       return {'status': 'accepted', 'run': {'client_id': run, 'folio': folios[run], 'status': 'cerrada'}};
     }
@@ -82,6 +89,18 @@ class FakePlatform {
     return ok('accepted');
   }
 
+  List<String> _missingUnits(String run) {
+    final own = [for (final r in records.values) if ((r['run'] as Json)['client_id'] == run) r];
+    final f = formats.where((f) => f['id'] == own.firstOrNull?['format'] && f['center'] == own.first['center']).firstOrNull;
+    if (f?['require_all_units'] != true || f!['capture_unit'] != 'maquina') return const [];
+    return [
+      for (final e in (f['equipment'] as List).cast<Json>())
+        if (own.any((r) => r['equipment'] == e['name']))
+          for (final m in e['machines'] as List)
+            if (!own.any((r) => r['equipment'] == e['name'] && r['identifier'] == m)) '${e['name']} · $m',
+    ];
+  }
+
   /// Lo que revisa el servidor de un registro; null si está bien.
   Json? check(Json o) {
     final f = formats.where((f) => f['id'] == o['format'] && f['center'] == o['center']).firstOrNull;
@@ -89,17 +108,26 @@ class FakePlatform {
     if (!RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$').hasMatch(o['captured_at'] as String)) {
       return _reject('invalid', 'captured_at');
     }
+    if (f['run_per_equipment'] == true) {
+      final run = (o['run'] as Json)['client_id'] as String, own = o['equipment'] as String;
+      if ((modules[run] ??= own) != own) return _reject('invalid', 'Ese turno es de ${modules[run]}.');
+    }
+    final tables = o['tables'] as Json? ?? const {};
     final dispositions = (f['dispositions'] as List).cast<Json>();
     final disposition = dispositions.where((d) => d['id'] == o['disposition']).firstOrNull;
     if (dispositions.isNotEmpty && disposition == null) return _reject('missing_fields', 'Disposición');
     final values = o['values'] as Json, order = o['order_values'] as Json, keys = o['keys'] as Json;
     if (disposition?['without_capture'] == true) {
-      return values.isEmpty && keys.isEmpty ? null : _reject('invalid', 'Sin captura no lleva datos.');
+      return values.isEmpty && keys.isEmpty && tables.isEmpty ? null : _reject('invalid', 'Sin captura no lleva datos.');
     }
-    final start = o['identifier'] == 'Revisión de inicio';
+    final start = o['identifier'] == 'Inicio';
     if (f['capture_unit'] != 'libre' && o['identifier'] == '') return _reject('missing_fields', 'identifier');
     final missing = <String>[], errors = <Json>[], known = <String>{};
     for (final s in (f['sections'] as List).cast<Json>()) {
+      if (s['type'] == 'tabla') {
+        _checkTable(s, (tables[s['id']] as List? ?? const []).cast(), dispositions, missing, errors);
+        continue;
+      }
       final fields = [
         for (final x in (s['fields'] as List).cast<Json>())
           if ((x['applies_to'] as List).isEmpty || (x['applies_to'] as List).contains(o['equipment'])) x,
@@ -123,6 +151,7 @@ class FakePlatform {
         if (!_valid(x, v as String, (f['answers'] as List).cast())) {
           errors.add({'field': 'values.$id', 'message': '$name: no es válido.'});
         }
+        if (v == 'N/A' && x['allows_not_applicable'] == true) continue;
         if (x['criterion'] == 'tolerancia' && x['target'] == '' && !order.containsKey(id)) missing.add('$name: medida');
       }
     }
@@ -136,9 +165,32 @@ class FakePlatform {
     return null;
   }
 
+  static void _checkTable(Json s, List<Json> rows, List<Json> dispositions, List<String> missing, List<Json> errors) {
+    if (rows.isEmpty && s['can_be_empty'] != true) missing.add('${s['name']}: ${s['row_name']}');
+    for (final (i, row) in rows.indexed) {
+      final values = row['values'] as Json, name = '${s['row_name']} ${i + 1}';
+      final d = dispositions.where((d) => d['id'] == row['disposition']).firstOrNull;
+      if (s['row_disposition'] == true && d == null) missing.add('$name: Disposición');
+      if (values.isEmpty) errors.add({'field': 'tables.${s['id']}', 'message': '$name está vacío.'});
+      final fields = (s['fields'] as List).cast<Json>();
+      for (final x in fields) {
+        final v = values[x['id']], asked = d?['without_capture'] != true || x['carry_over'] == true;
+        if (v == null) {
+          if (asked && x['is_required'] == true) missing.add('$name: ${x['name']}');
+        } else if (!asked || !_valid(x, v as String, const [])) {
+          errors.add({'field': 'tables.${x['id']}', 'message': '$name: ${x['name']}'});
+        }
+      }
+      for (final id in values.keys) {
+        if (!fields.any((x) => x['id'] == id)) errors.add({'field': 'tables.$id', 'message': '$id no es una columna.'});
+      }
+    }
+  }
+
   static bool _valid(Json x, String v, List<String> answers) => switch (x['type']) {
         'entero' => int.tryParse(v) != null,
         'decimal' => double.tryParse(v) != null,
+        'fraccion' when v == 'N/A' => x['allows_not_applicable'] == true,
         'fraccion' => RegExp(r'^(\d+(\.\d+)?|\d+/\d+|\d+ \d+/\d+)$').hasMatch(v),
         'hora' => RegExp(r'^\d\d:\d\d$').hasMatch(v),
         'fecha' => RegExp(r'^\d\d/\d\d/\d{4}$').hasMatch(v),

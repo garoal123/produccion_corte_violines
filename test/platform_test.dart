@@ -90,7 +90,7 @@ void main() {
         'k-rech': [{'key': '01', 'quantity': '1.9'}],
       });
       expect(sent['captured_at'], startsWith('2026-12-18T07:42:10'));
-      expect([sent['type'], sent['format'], sent['format_version'], sent['center']], ['record', 1, 1, 'corte']);
+      expect([sent['type'], sent['format'], sent['format_version'], sent['center']], ['record', 1, 2, 'corte']);
       expect([sent['equipment'], sent['identifier'], sent['user_hash']], ['Cortadora 1', '', anaHash]);
       expect([sent['disposition'], sent['alerts'], sent['alert_fields'], sent['label']], [null, isEmpty, isEmpty, null]);
       expect(t.shift.runOf(cutting)!.folio, 'T-1017');
@@ -111,6 +111,7 @@ void main() {
       final f = formatOf(t.shift, '5-corte');
       final r = CaptureRecord(slot: 'Cortadora 1')
         ..equipment = 'Cortadora 1'
+        ..group = 'A'
         ..notes = 'Falta aspiradora industrial';
       for (var i = 1; i <= 6; i++) {
         r.points['c-l$i'] =
@@ -123,7 +124,7 @@ void main() {
       final sent = p.records[r.id]!;
       expect(sent['identifier'], 'Cortadora 1');
       expect(sent['values'], {
-        'h-area': 'Corte e impresión', 'h-grupo': 'Turno 1', 'h-fecha': '18/12 · Turno 1', //
+        'h-area': 'Corte e impresión', 'h-grupo': 'A', 'h-fecha': '18/12 · Turno 1', //
         'c-l1': 'Realizada', 'c-l2': 'Realizada', 'c-l3': 'No realizada', 'c-l4': 'Realizada', 'c-l5': 'Realizada',
         'c-l6': 'N/A',
       }..remove(f.header.any((h) => h.id == 'h-area') ? '' : 'h-area'));
@@ -143,7 +144,7 @@ void main() {
       await t.sync.sync();
       expect(p.records[stop.id]!['disposition'], 'd-2');
       expect(p.records[stop.id]!['values'], isEmpty);
-      expect(p.records[stop.id]!['identifier'], startsWith('Revisión 1 · 06:00 a 08:00'));
+      expect(p.records[stop.id]!['identifier'], 'Revisión 08:00');
     });
 
     test('la nómina no sale de la tableta', () async {
@@ -343,7 +344,7 @@ void main() {
   group('Lo que se baja', () {
     test('todos los formatos por centro, con sus códigos SAP y medidas', () {
       final c = t.shift.configuration;
-      expect(c.formats, hasLength(12));
+      expect(c.formats, hasLength(13));
       expect(c.workCenters.map((x) => x.id), ['corte', 'costura', 'violines']);
       expect(t.shift.sap.specification(formatOf(t.shift, '6-violines'), '1000014825')!.values['c-ancho'], '39');
     });

@@ -223,7 +223,7 @@ void main() {
     final f = formatOf(t.shift, 'kit_safety');
     t.shift.finishShift(f);
     final r = CaptureRecord();
-    expect(t.shift.fillLinked(f, r), isTrue);
+    t.shift.pendingOf(f).first.fill(r);
     expect(r.value('kit_number'), '4');
   });
 

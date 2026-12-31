@@ -39,7 +39,7 @@ void main() {
     expect(t.shift.isReady, isFalse);
     expect(t.sync.unsent, 0);
     await t.sync.sync();
-    expect(t.shift.configuration.formats, hasLength(12));
+    expect(t.shift.configuration.formats, hasLength(13));
     expect(p.syncs, isEmpty);
   });
 

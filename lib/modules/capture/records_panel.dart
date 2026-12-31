@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import 'package:production_capture/logic/dates.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
+import 'package:production_capture/services/shift_service.dart';
 import 'package:production_capture/theme/app_theme.dart';
 import 'package:production_capture/widgets/app_icon.dart';
 import 'package:production_capture/widgets/common.dart';
@@ -49,6 +51,16 @@ class RecordsPanel extends StatelessWidget {
               dashed: true,
               onTap: () => c.openRecord(saved.length),
             ),
+            for (final x in c.pending)
+              _Row(
+                key: ValueKey('pending-${x.id}'),
+                name: x.name,
+                detail: 'De ${x.from} · ${momentText(x.at, Get.find<ShiftService>().now)}',
+                badge: const StatusBadge('Por verificar', BadgeTone.warning),
+                current: false,
+                dashed: true,
+                onTap: () => c.openPending(x),
+              ),
           ],
         ),
       ),
@@ -86,6 +98,7 @@ class RecordsPanel extends StatelessWidget {
 
 class _Row extends StatelessWidget {
   const _Row({
+    super.key,
     required this.name,
     required this.detail,
     required this.badge,
