@@ -49,3 +49,4 @@ app.*.map.json
 
 # Clave de la plataforma: nunca al repositorio
 /env/*.local.json
+evidencias-dev-2026-12-30/

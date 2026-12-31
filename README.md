@@ -106,7 +106,6 @@ Salen en la 0.8.0, junto con los del 30 de diciembre.
 - **Teclado:** su título ya no se corta a 1024 × 768.
 - **Resumen del inicio:** cuatro datos. «Configuración sincronizada» es la última vez que se revisó la configuración, no el último envío.
 - **Al actualizar la app,** la tableta vuelve a bajar todo una vez. Hay que cambiar el número de `Pref.etag` cada vez que `home_adapter.dart` traduzca distinto; si no, el servidor contesta 304 y se queda la traducción anterior.
-- **Pruebas contra desarrollo:** los resultados están en `resultados-pruebas-dev.md`.
 
 ## Cambios del 30 de diciembre de 2026
 
