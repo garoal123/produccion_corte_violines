@@ -60,7 +60,7 @@ class ShiftRun {
   final String formatId;
 
   /// Módulo o línea, en los formatos que llevan un turno por cada uno.
-  final String equipment;
+  String equipment;
   final String shiftId;
 
   /// Día en que empezó el turno.

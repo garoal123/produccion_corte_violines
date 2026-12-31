@@ -16,13 +16,13 @@ class SidePanelHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final left = Get.find<ShiftService>().keyboardOnLeft;
-    return Row(spacing: 8, children: [
+    return Row(spacing: 6, children: [
       Expanded(
         child: Text(title.toUpperCase(),
-            style: appText(13, 24, weight: w700, color: AppColors.navy).copyWith(letterSpacing: .5)),
+            style: appText(13, 24, weight: w700, color: AppColors.navy)),
       ),
       SizedBox(
-        width: 128,
+        width: 106,
         child: Obx(() => _tool(AppIcons.swap, left.value ? 'Pasar a la derecha' : 'Pasar a la izquierda',
             () => left.value = !left.value)),
       ),
@@ -34,7 +34,7 @@ class SidePanelHeader extends StatelessWidget {
         onTap: onTap,
         color: AppColors.card,
         border: const BorderSide(color: AppColors.navy),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
           AppIcon(icon, size: 16, color: AppColors.navy),
           Flexible(

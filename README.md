@@ -61,7 +61,7 @@ lib/
 
 Dos formatos pueden estar vinculados (`link`): lo que se captura en «Kits a Costura» sale «Por verificar» en «Inocuidad de kits», y al revés. Al tocarlo se copian la orden, el número de kit y el módulo.
 
-**Tablas.** Una sección puede tener varios renglones, como los operadores de «Horario de producción», o fichas, como su bitácora. `logic/table_rows.dart` hace las cuentas y `sections/table_section.dart` las muestra. La hora siguiente empieza con los mismos operadores.
+**Tablas.** Una sección puede tener varios renglones, como los operadores de «Horario de producción», o fichas, como su bitácora. `logic/table_rows.dart` hace las cuentas y `sections/table_section.dart` las muestra. La hora siguiente empieza con los mismos operadores; los eventos de la bitácora no se copian, y al terminar el turno se avisa si alguno quedó sin hora de término.
 
 **Un turno por módulo.** En los formatos de Costura cada módulo o línea se captura y se termina por separado; se elige antes de empezar. «Limpieza Costura» pide todas las máquinas del módulo y propone la disposición de cada una con las horas capturadas en «Horario de producción» (`logic/machine_disposition.dart`).
 
@@ -74,10 +74,12 @@ Dos formatos pueden estar vinculados (`link`): lo que se captura en «Kits a Cos
 - **Rechazos.** Lo que la plataforma rechaza queda «Por corregir» en Sincronización, con el motivo. «Corregir» reabre el turno si ya se había terminado. Un turno no se cierra mientras tenga algo por corregir.
 - **Correcciones.** Un registro enviado se puede corregir hasta que el turno se cierra. Lo que llega después de cerrado ya no entra: se avisa y el registro sigue en la tableta.
 - **Varias tabletas.** Si otra tableta tiene abierto ese formato en ese centro y turno, y la plataforma ya lo sabía al sincronizar, aquí se continúa el mismo turno. Si las dos empezaron sin saber una de la otra, quedan dos turnos.
-- **Descarga.** Al abrir la app, al volver la red y cada 5 minutos.
+- **Descarga.** Al abrir la app, al volver la red y cada 5 minutos. Si `home_adapter.dart` traduce distinto, hay que subir `homeReaderVersion`; si no, el servidor contesta 304 y se queda la traducción anterior.
+- **Actualizar la app.** La base local va en la versión 3. Hay pruebas que abren bases de la 0.7.0 y de la 0.8.0 con capturas y envíos a medias.
 - **Borrado.** Solo se borra lo que el servidor confirmó, después de `settings.retention_days` días (la API no lo manda: son 30).
 - **Ingreso.** Al abrir la app siempre se teclea la nómina, de 5 dígitos; la sesión no se conserva. Se compara con las huellas de la tableta. Si no está y hay red, se actualiza la lista de usuarios antes de rechazarla (5 s como máximo).
 - **Permisos.** La plataforma dice quién captura cada formato; a los demás se les avisa al dar su nómina.
+- **Kits ya verificados.** En «Inocuidad de kits» un kit no se guarda dos veces, aunque se teclee a mano. Se compara la orden y el número con lo de esta tableta y lo descargado de las demás; sin red solo se conoce lo que ya se había bajado.
 - **Consecutivos.** El número de kit sigue la cuenta de cada orden, también con los que no se han enviado. Dos tabletas sin red pueden repetir un número; se puede corregir.
 - **Nómina.** Se compara en la tableta con la huella que manda la plataforma (PBKDF2) y nunca se envía; por eso no se usa `access/`. Las nóminas que un formato pide como dato (operadores, quien entrega o recibe un kit) sí se guardan y se envían con el registro. La clave del servidor va en el almacén seguro del sistema.
 - **Herencia.** Las órdenes con sus medidas y lo último de cada código SAP se recuerdan entre turnos. Las medidas, las secciones semanales y los formatos vinculados también se comparten entre tabletas.
@@ -95,7 +97,7 @@ En la web, `web/sqlite3.wasm` (sqlite3 3.9.4) y `web/drift_worker.js` (drift 2.3
 
 ## Diferencias con el prototipo
 
-La app sigue el artboard «Tableta» publicado al 24 de diciembre de 2026, con sus tres centros. A propósito cambia esto:
+La app sigue el artboard «Tableta», con sus tres centros. El 29 de diciembre de 2026 se comparó con todos los formatos de los tres centros, el guardado vacío, el buscador SAP, el escaneo y el diálogo de usuario. A propósito cambia esto:
 
 - Los registros de «Producción por equipo» se separan por centro; en el prototipo, Violines mostraba los de Corte.
 - Un registro nuevo a medias se conserva al ir al inicio o ver otro, y una corrección sin guardar se guarda o se descarta antes de seguir. En el prototipo se perdían.
@@ -103,15 +105,21 @@ La app sigue el artboard «Tableta» publicado al 24 de diciembre de 2026, con s
 - Los controles crecen a 44 px. Las teclas de letras miden unos 35 px de ancho, porque diez no caben en un tercio de la pantalla, y se compensan con más alto.
 - «Escanear etiqueta» muestra una etiqueta dibujada con datos de ejemplo, en lugar de la foto del prototipo.
 - El ingreso sigue su propio diseño («Ingreso · Producción Corte y Violines»), con la letra y los colores de la app. «Modo demostración» solo sale con el servidor simulado.
-- Nuevas, sin prototipo: cerrar sesión, sincronización, los estados de conexión y los dos últimos datos del inicio.
+- Nuevas, sin prototipo: cerrar sesión, sincronización, los estados de conexión y elegir módulo antes de abrir un formato de Costura. Lo que falta por enviar se ve en la barra superior.
+- En Horario de producción, defectos y cambios de aguja son opcionales, como los manda la plataforma; el prototipo los exige.
+- Las piezas por abajo del estándar son una alerta, como en la guía.
+- Al terminar «Limpieza Costura» se nombran las máquinas que faltan, en lugar de solo contarlas.
+- Al corregir un registro guardado no salen «Anterior» ni «Usar valores anteriores».
+- Al terminar un turno se avisa que después ya no se puede corregir.
+- A menos de 1100 px de ancho útil, el inicio muestra tres tarjetas por fila y no cuatro, para no partir palabras.
 
 ## Pendiente
 
 - **Revisiones a medio turno:** al empezar tarde, la app propone la primera franja del turno y no la de la hora actual, como el prototipo.
 - **Escanear etiqueta:** falta usar la cámara y leer los códigos; con el servidor simulado devuelve una etiqueta de ejemplo y con la plataforma el botón no sale.
+- **Producción por equipo de Violines:** el prototipo tiene «Desperdicio y rechazo»; la versión publicada en la plataforma no trae esa sección. Al agregarla allá sale en la app.
 - **Personas:** quien captura debe tener su nómina registrada en la plataforma.
 - **Limpieza Costura (FCD-00209):** la plataforma todavía manda tres actividades de ejemplo, «por definir».
-- **Turno 3:** la regla de «hora de término posterior al inicio» bloquea una actividad que cruza la medianoche (23:30 a 00:30).
 - **Inspecciones por equipo:** las franjas se llevan por formato, así que Violinera 1 y Violinera 2 comparten las mismas.
 
 La fuente Nunito Sans se incluye con su licencia (`assets/fonts/OFL.txt`).

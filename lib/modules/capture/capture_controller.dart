@@ -423,7 +423,7 @@ class CaptureController extends GetxController {
   }
 
   /// Lo que falta, solo después de intentar guardar.
-  List<MissingItem> get errors => showErrors ? checker.missing(record, saved) : const [];
+  List<MissingItem> get errors => showErrors ? [?_repeated(), ...checker.missing(record, saved)] : const [];
 
   // ---- franjas de revisión ----
   SlotState slotState(ReviewSlot slot) {
@@ -436,6 +436,22 @@ class CaptureController extends GetxController {
     final last = saved.isEmpty ? -1 : schedule!.position(saved.last.slot);
     final current = schedule!.slots.isEmpty ? -1 : schedule!.position(pendingRecord.slot);
     return p < last || (p < current && current < schedule!.slots.length) ? SlotState.missed : SlotState.pending;
+  }
+
+  /// Bajo cada franja: su estado, o por qué no hubo captura.
+  String slotText(ReviewSlot slot) {
+    final state = slotState(slot);
+    String? short(bool Function(Disposition) test) => format.dispositions.where(test).firstOrNull?.shortLabel;
+    if (state == SlotState.idle) {
+      final r = saved.firstWhere((r) => r.slot == slot.id);
+      return short((d) => d.label == r.disposition) ?? state.label;
+    }
+    if (state != SlotState.pending) return state.label;
+    if (schedule!.plan.unitsOptional) return 'Sin limpiar';
+    if (format.dispositionFrom == null) return state.label;
+    final known = _shift.machineDisposition(format, record.equipment, slot.id);
+    final waiting = known == null ? null : short((d) => d.id == known.id && !d.captures);
+    return waiting == null ? state.label : '$waiting por guardar';
   }
 
   void openSlot(ReviewSlot slot) {
@@ -676,8 +692,16 @@ class CaptureController extends GetxController {
         return KeyboardField(label: '${f.label}${f.required ? ' · obligatorio' : ''}', type: f.type, unit: f.unit);
       case TargetKind.cell:
         final f = field(), s = format.sections.firstWhere((s) => s.id == t.catalog);
+        // «Piezas · 20911 · Cerrar costado»: de quién es la celda.
+        final row = rowsOf(s).elementAtOrNull(t.row);
+        final who = f.carryOver
+            ? ''
+            : [
+                for (final x in s.fields.where((x) => x.carryOver).take(2))
+                  if (row?.value(x.id) case final v? when v.isNotEmpty) v,
+              ].join(' · ');
         return KeyboardField(
-            label: '${s.rowName} ${t.row + 1} · ${f.label}${f.required ? ' · obligatorio' : ''}',
+            label: '${f.label} · ${who.isEmpty ? '${s.rowName} ${t.row + 1}' : who}${f.required ? ' · obligatorio' : ''}',
             type: f.type,
             unit: f.unit);
       case TargetKind.specification || TargetKind.actual:
@@ -814,8 +838,23 @@ class CaptureController extends GetxController {
   }
 
   // ---- guardar y terminar ----
+  /// El kit de otro registro, para no verificarlo dos veces. Al corregir solo se
+  /// revisa si cambió.
+  MissingItem? _repeated() {
+    final field = schedule?.plan.unitField, order = format.orderField;
+    if (field == null || !_shift.isRepeated(format, record, _original)) return null;
+    return MissingItem(
+      '${noun.singular} ${record.value(field)}${order == null ? '' : ' de la orden ${record.value(order)}'} '
+      'ya está ${noun.pick('capturado', 'capturada')}',
+      sections.firstWhere((s) => s.fields.any((f) => f.id == field)).id,
+      target: InputTarget.value(field),
+      fieldIds: {field, ?order},
+    );
+  }
+
   void save() {
-    final missing = checker.missing(record, saved);
+    final repeated = _repeated();
+    final missing = [?repeated, ...checker.missing(record, saved)];
     if (missing.isNotEmpty) {
       showErrors = true;
       sectionId = missing.first.sectionId;
@@ -825,7 +864,7 @@ class CaptureController extends GetxController {
       final noLeaders = format.header.any(
           (h) => h.isLeader && h.required && headerValue(h).isEmpty && _shift.leadersFor(format, h.id).isEmpty);
       ToastService.to.show(
-          'Falta: ${missingText(missing, 3)}'
+          '${repeated == null ? 'Falta: ${missingText(missing, 3)}' : '${repeated.text}.'}'
           '${noLeaders ? '. No hay líderes registrados: pide que los den de alta en la plataforma.' : ''}',
           error: true);
       update();
@@ -921,7 +960,7 @@ class CaptureController extends GetxController {
     final ok = await FinishDialog.show(
       formatName: format.runPerEquipment ? '${format.shortName} · ${_shift.moduleOf(format)}' : format.shortName,
       savedText: noun.count(saved.length),
-      message: '$_review${open == 0 ? '' : format.byUnit ? '${open == 1 ? 'Falta' : 'Faltan'} $open por capturar. ' : open == 1 ? 'Queda 1 revisión sin capturar. ' : 'Quedan $open revisiones sin capturar. '}'
+      message: '$_review${open == 0 ? '' : format.byUnit ? '${open == 1 ? 'Falta' : 'Faltan'} $open por capturar. ' : '${open == 1 ? 'Queda' : 'Quedan'} ${noun.count(open)} sin capturar. '}'
           '${saved.isEmpty ? 'Sin registros no se envía nada. ' : 'Al terminar, el turno llega a la plataforma como Cerrado para que Producción lo revise. Después ya no se puede corregir.'}'
           '${online ? '' : ' Ahora no hay conexión: se guarda en la tableta y se envía solo cuando vuelva.'}',
     );

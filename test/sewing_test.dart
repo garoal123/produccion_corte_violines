@@ -90,7 +90,7 @@ void main() {
     expect(find.text('Abierto'), findsOneWidget);
     row('s-bitacora', 0, {'b-termino': '07:24'});
     await settle(tester);
-    expect(find.text('Terminado'), findsOneWidget);
+    expect(find.text('Cerrado'), findsOneWidget);
     c().closeKeyboard();
     await settle(tester);
     await tapKey(tester, 'save');
@@ -360,6 +360,21 @@ void main() {
     await sync(tester);
     expect(t.sync.unsent, 0);
     expect(p.records.values.map((r) => r['identifier']), ['Kit 43 · K-90', 'Kit 43 · K-90']);
+    await closeApp(tester);
+  });
+
+  testWidgets('un kit que ya verificó otra tableta no se guarda otra vez', (tester) async {
+    (p.home['linked_captures'] as List).add({
+      'format': 8, 'identifier': 'Kit 9', 'equipment': '', 'captured_at': '2026-12-18T10:00:00-06:00', //
+      'values': {'c-orden': 'op-1', 'c-kit': '9'},
+    });
+    await open(tester, 'Corte');
+    await openFormat(tester, '8-corte');
+    c().setValues({'c-orden': 'OP-1', 'c-kit': '9'});
+    c().save();
+    await settle(tester);
+    expect(c().saved, isEmpty);
+    expect(find.textContaining('Kit 9 de la orden OP-1 ya está capturado.'), findsOneWidget);
     await closeApp(tester);
   });
 

@@ -15,6 +15,7 @@ abstract final class Pref {
   static const server = 'server';
   static const configurationVersion = 'configuration_version';
   static const lastSync = 'last_sync';
+  static const lastDownload = 'last_download';
 
   /// Versión de lo último que se bajó, y lo que comparten las tabletas.
   static const etag = 'etag';
@@ -169,14 +170,23 @@ class LocalStore {
           ..orderBy([(r) => OrderingTerm(expression: r.createdAt)]))
         .get();
     for (final r in records) {
-      runs[r.runId]!.records.add(CaptureRecord.fromJson(jsonDecode(r.payload) as Json));
+      runs[r.runId]!.records.add(_record(r.payload, runs[r.runId]!));
     }
     for (final d in await db.select(db.drafts).get()) {
-      final draft = CaptureDraft(CaptureRecord.fromJson(jsonDecode(d.payload) as Json), d.sectionId);
       final run = runs[d.runId]!;
+      final draft = CaptureDraft(_record(d.payload, run), d.sectionId);
       d.correction ? run.correction = draft : run.draft = draft;
     }
     return runs.values.toList();
+  }
+
+  /// Hubo otra 0.8.0 que nombraba las máquinas con su línea («Línea 2 · Máquina
+  /// 1») y podía juntar varias en un turno: ese sigue como el de la primera.
+  static CaptureRecord _record(String payload, ShiftRun run) {
+    final r = CaptureRecord.fromJson(jsonDecode(payload) as Json), line = '${r.equipment} · ';
+    if (r.equipment.isEmpty || !r.slot.startsWith(line)) return r;
+    if (run.equipment.isEmpty) run.equipment = r.equipment;
+    return run.equipment == r.equipment ? (r..slot = r.slot.substring(line.length)) : r;
   }
 
   static ShiftRun _run(ShiftRunRow r) => ShiftRun(

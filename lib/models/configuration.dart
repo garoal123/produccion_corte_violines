@@ -179,6 +179,9 @@ class Disposition {
   /// Id con el que se envía.
   final String id;
   final bool captures;
+
+  /// Para una celda o una franja: «Producción en curso» queda «En curso».
+  String get shortLabel => label.replaceFirst('Producción en', 'En').replaceFirst(' de producción', '');
 }
 
 class CaptureFormat {
@@ -201,13 +204,14 @@ class CaptureFormat {
         dispositionFrom = j['disposition_from'] == null
             ? null
             : DispositionOrigin.fromJson(j['disposition_from'] as Json),
-        runPerEquipment = j['run_per_equipment'] as bool? ?? false,
-        requireAllUnits = j['require_all_units'] as bool? ?? false,
+        runPerEquipment =
+            j['run_per_equipment'] == true || ((j['inspection'] as Json?)?['machines'] as Json? ?? const {}).isNotEmpty,
+        requireAllUnits = (j['require_all_units'] ?? (j['inspection'] as Json?)?['units_required']) as bool? ?? false,
         allowedUsers = _strings(j['allowed_users']),
         machines = {
-          for (final e in (j['machines'] as Json? ?? const {}).entries) e.key: _strings(e.value),
+          for (final e in ((j['machines'] ?? (j['inspection'] as Json?)?['machines']) as Json? ?? const {}).entries) e.key: _strings(e.value),
         },
-        inspection = j['inspection'] == null ? null : InspectionPlan.fromJson(j['inspection'] as Json),
+        inspection = j['inspection'] == null ? null : InspectionPlan.fromJson(_inspectionOf(j)),
         link = j['link'] == null ? null : FormatLink.fromJson(j['link'] as Json),
         header = _list(j['header'], HeaderItem.fromJson),
         rules = _list(j['rules'], FormatRule.fromJson),
@@ -280,7 +284,7 @@ class CaptureFormat {
       sections.expand((s) => s.fields).where((f) => f.sequence).firstOrNull;
 
   /// Campo que numera los registros, si no se numeran solos.
-  String? get numberField => inspection?.unitField ?? sequenceField?.id;
+  String? get numberField => inspection?.unitField ?? sequenceField?.id ?? noun.numberField;
 
   /// Una captura por máquina, área, carro o kit, en vez de por hora.
   bool get byUnit => inspection?.byUnit ?? false;
@@ -333,13 +337,24 @@ class DispositionOrigin {
   final String column;
 }
 
+/// Un turno termina con la configuración con la que empezó. En otra 0.8.0 las
+/// horas de una tabla no decían que se nombran por cuando terminan.
+Json _inspectionOf(Json format) {
+  final own = format['inspection'] as Json;
+  final hourly = own['slot_label'] == 'time' &&
+      own['initial_review'] != true &&
+      (format['sections'] as List).any((s) => (s as Json)['type'] == 'table');
+  return hourly ? {...own, 'slot_label': 'end'} : own;
+}
+
 /// Cómo se llama cada registro: rollo, actividad, kit o revisión.
 class RecordNoun {
   RecordNoun.fromJson(Json j)
       : singular = j['singular'] as String,
         plural = j['plural'] as String,
         feminine = j['feminine'] as bool,
-        nameField = j['name_field'] as String?;
+        nameField = j['name_field'] as String?,
+        numberField = j['number_field'] as String?;
 
   final String singular;
   final String plural;
@@ -347,6 +362,9 @@ class RecordNoun {
 
   /// Campo que da nombre al registro («Rollo R-24117»); sin él se numera.
   final String? nameField;
+
+  /// Campo con su consecutivo («Kit 5»), si no lleva una cuenta por orden.
+  final String? numberField;
 
   String pick(String masculine, String feminineText) => feminine ? feminineText : masculine;
 
@@ -366,7 +384,7 @@ class InspectionPlan {
         ],
         numbered = j['unit_count'] != null,
         unitsAreEquipment = j['units_are_equipment'] as bool? ?? false,
-        perMachine = j['per_machine'] as bool? ?? false,
+        perMachine = j['per_machine'] as bool? ?? (j['machines'] as Json? ?? const {}).isNotEmpty,
         unitPrefix = j['unit_prefix'] as String? ?? '',
         unitField = j['unit_field'] as String?,
         unitsInOrder = j['units_in_order'] as bool? ?? false,
@@ -572,8 +590,8 @@ class FormatSection {
         skipOnInitialReview = j['skip_on_initial_review'] as bool? ?? false,
         quickFill = j['quick_fill'] as bool? ?? false,
         rememberSpecification = j['remember_specification'] as bool? ?? false,
-        rowName = j['row_name'] as String? ?? 'Renglón',
-        asCards = j['row_display'] == 'cards',
+        rowName = (j['row_name'] ?? (j['row'] as Json?)?['singular']) as String? ?? 'Renglón',
+        asCards = j['row_display'] == 'cards' || j['rows_as_cards'] == true,
         canBeEmpty = j['can_be_empty'] as bool? ?? false,
         rowDisposition = j['row_disposition'] as bool? ?? false,
         keepsRows = j['keeps_rows'] as bool? ?? false;
@@ -662,7 +680,7 @@ class FormatField {
         tolerance = j['tolerance'] as String? ?? '0',
         fixedRange = j['mode'] == 'range',
         copyable = j['copyable'] as bool? ?? true,
-        carryOver = j['carry_over'] as bool? ?? false,
+        carryOver = (j['carry_over'] ?? j['carried']) as bool? ?? false,
         showTotal = j['show_total'] as bool? ?? false,
         compareWith = j['compare_with'] as String? ?? '',
         allowsNotApplicable = j['allows_not_applicable'] as bool? ?? false,

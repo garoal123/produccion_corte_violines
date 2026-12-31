@@ -56,7 +56,7 @@ List<Json> _onlyKeys(List<Json> captures, List<Json> formats) {
 
 /// Sube cuando cambia lo que se lee de `home/`: la tableta lo vuelve a pedir
 /// completo aunque la plataforma no haya cambiado nada.
-const homeReaderVersion = 2;
+const homeReaderVersion = 4;
 
 /// Id de un formato en la app.
 String formatKey(Object? id, Object? center) => '$id-$center';
@@ -70,6 +70,26 @@ num? _number(dynamic v) => switch (parseValue(_text(v))) {
       final n => n,
     };
 
+/// El orden del prototipo; la plataforma no manda uno. Lo que no está aquí va
+/// al final, como llegó.
+const _centerOrder = ['corte', 'violines', 'costura'];
+const _codeOrder = [
+  'FCD-00198', 'FCD-00377', 'FCD-00236', 'FCD-00214', 'FCD-00247', 'FCD-00329', 'FCD-00299', 'FCD-00297', //
+  'FCD-00477', 'FCD-00220', 'FCD-00221', 'FCD-00213', 'FCD-00209',
+];
+
+List<Json> _inOrder(List<Json> list, String key, List<String> order) => [
+      for (final k in order) ...list.where((x) => x[key] == k),
+      ...list.where((x) => !order.contains(x[key])),
+    ];
+
+/// Los módulos van antes que las líneas y las violineras antes que la Linner,
+/// como en el prototipo.
+List<Json> _equipment(dynamic list) {
+  bool first(Json e) => RegExp('^(Módulo|Violinera)').hasMatch('${e['name']}');
+  return [..._maps(list).where(first), ..._maps(list).where((e) => !first(e))];
+}
+
 Json _configuration(Json home, List<Json> formats) {
   final catalogs = {for (final c in _maps(home['catalogs'])) c['key'] as String: c};
   final used = <String, Json>{};
@@ -77,7 +97,7 @@ Json _configuration(Json home, List<Json> formats) {
   final json = <String, dynamic>{
     'plant': home['plant'],
     'work_centers': [
-      for (final c in _maps(home['centers']))
+      for (final c in _inOrder(_maps(home['centers']), 'key', _centerOrder))
         {'id': c['key'], 'name': c['name'], 'equipment': _names(c['equipment'])},
     ],
     'shifts': [
@@ -95,7 +115,7 @@ Json _configuration(Json home, List<Json> formats) {
       for (final c in _maps(home['sap_codes']))
         {'code': c['code'], 'description': _text(c['description']), 'unit': _text(c['unit'])},
     ],
-    'formats': [for (final f in formats) _Format(f, formats, catalogs, used).toJson()],
+    'formats': [for (final f in _inOrder(formats, 'code', _codeOrder)) _Format(f, formats, catalogs, used).toJson()],
     'catalogs': {
       ...used,
       notesCatalogId: _catalog(catalogs['observaciones'] ?? const {'name': 'Observaciones', 'keys': <Json>[]}),
@@ -112,7 +132,7 @@ Json _configuration(Json home, List<Json> formats) {
   };
 }
 
-List<String> _names(dynamic equipment) => [for (final e in _maps(equipment)) e['name'] as String];
+List<String> _names(dynamic equipment) => [for (final e in _equipment(equipment)) e['name'] as String];
 
 Json _catalog(Json c, {Json? field}) => {
       'name': field?['name'] ?? c['name'],
@@ -220,9 +240,10 @@ class _Format {
         'name_field': body.where((x) => x['type'] == 'texto' && x['is_required'] == true && _isFolio(x)).firstOrNull?['id'],
       },
       'frequency': switch (captureUnit) {
-        'equipo' => 'por ${_text(f['equipment_label']).toLowerCase()} y turno',
-        'maquina' => 'por máquina y turno',
-        'carro' => 'por carro',
+        'equipo' => 'por máquina y turno',
+        'maquina' => 'por máquina del módulo',
+        'hora' when f['check_minutes'] == 60 && _isHourly => 'cada hora',
+        'carro' => 'antes de usarlo',
         'kit' => 'por kit',
         'inicio_final' => 'inicio y final',
         _ => null,
@@ -242,7 +263,7 @@ class _Format {
       'allowed_users': [for (final id in f['allowed_users'] as List? ?? const []) '$id'],
       if (captureUnit == 'maquina')
         'machines': {
-          for (final e in _maps(f['equipment'])) e['name'] as String: e['machines'] ?? const <String>[],
+          for (final e in _equipment(f['equipment'])) e['name'] as String: e['machines'] ?? const <String>[],
         },
       'inspection': _inspection(byEquipment ? equipment : const []),
       'link': _link(),
@@ -271,7 +292,7 @@ class _Format {
           'interval_minutes': f['check_minutes'] ?? 60,
           'initial_review': f['start_check'] ?? false,
           // En el Horario de producción cada hora se llama por cuando termina.
-          'slot_label': '${f['record_name']}'.toLowerCase() == 'hora'
+          'slot_label': _isHourly
               ? 'end'
               : f['start_check'] == true ? 'time' : 'range',
         },
@@ -305,6 +326,9 @@ class _Format {
   static bool _inHeader(Json format, String id) => _maps(format['sections'])
       .where((s) => s['type'] == 'encabezado')
       .any((s) => _maps(s['fields']).any((x) => x['id'] == id));
+
+  /// Horario de producción: cada registro es una hora.
+  bool get _isHourly => '${f['record_name']}'.toLowerCase() == 'hora';
 
   static String _ref(Json format, String id) => _inHeader(format, id) ? 'header:$id' : id;
 

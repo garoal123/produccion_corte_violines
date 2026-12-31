@@ -76,7 +76,7 @@ void main() {
     }
     await logIn(tester, '20481');
     expect(find.text('Buenos días, Ana'), findsOneWidget);
-    expect(find.textContaining('Corte 1 · Atlacomulco · Servidor simulado'), findsOneWidget);
+    expect(find.textContaining('Captura por turno · Atlacomulco · Servidor simulado'), findsOneWidget);
     await closeApp(tester);
   });
 

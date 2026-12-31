@@ -345,7 +345,11 @@ void main() {
     test('todos los formatos por centro, con sus códigos SAP y medidas', () {
       final c = t.shift.configuration;
       expect(c.formats, hasLength(13));
-      expect(c.workCenters.map((x) => x.id), ['corte', 'costura', 'violines']);
+      expect(c.workCenters.map((x) => x.id), ['corte', 'violines', 'costura']);
+      expect([for (final f in c.activeFormats('corte')) f.codes['corte']], [
+        'FCD-00198', 'FCD-00377', 'FCD-00236', 'FCD-00214', 'FCD-00247', 'FCD-00329', 'FCD-00299', 'FCD-00297', //
+      ]);
+      expect(c.workCenters.last.equipment.take(5), ['Módulo 1', 'Módulo 2', 'Módulo 3', 'Módulo 4', 'Línea 1']);
       expect(t.shift.sap.specification(formatOf(t.shift, '6-violines'), '1000014825')!.values['c-ancho'], '39');
     });
 

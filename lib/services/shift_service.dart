@@ -143,7 +143,7 @@ class ShiftService extends GetxService {
     _linked = (shared['linked'] as List? ?? const []).cast();
     _pending = (shared['pending'] as List? ?? const []).cast();
     _sequences = (shared['sequences'] as List? ?? const []).cast();
-    _dispositions = (shared['dispositions'] as List? ?? const []).cast();
+    _dispositions = (shared['dispositions'] ?? shared['interpreted'] as List? ?? const []).cast<Json>();
   }
 
   /// Guarda lo que trajo `home/` de las demás tabletas. false si algo no se
@@ -543,6 +543,20 @@ class ShiftService extends GetxService {
   }
 
   /// El folio del registro vinculado, para que los dos se llamen igual.
+  /// Si otro registro, de esta tableta o de otra, ya es del mismo kit que
+  /// [record]. Un registro que se corrige sin cambiar de kit no cuenta.
+  bool isRepeated(CaptureFormat f, CaptureRecord record, [CaptureRecord? original]) {
+    final own = _latest(f), keys = [for (final p in own.link?.pairs ?? f.link?.pairs ?? const []) if (p.identifies) p.value as String];
+    String? of(CaptureRecord r) => linkKey([for (final k in keys) f.readRef(r, k)]);
+    final key = of(record);
+    if (key == null || (original != null && of(original) == key)) return false;
+    return _allOf(f).any((r) => r.id != record.id && of(r) == key) ||
+        _linked.any((j) =>
+            j['format'] == own.remoteId &&
+            j['client_id'] != record.id &&
+            linkKey([for (final k in keys) '${(j['values'] as Json)[k.replaceFirst(headerRef, '')] ?? ''}']) == key);
+  }
+
   String _linkedFolio(CaptureFormat f, CaptureRecord record) {
     final link = f.link;
     final other = configuration.formats.where((x) => x.id == link?.formatId).firstOrNull;

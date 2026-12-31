@@ -22,12 +22,13 @@ class HomeScreen extends GetView<HomeController> {
   @override
   Widget build(BuildContext context) => Obx(() {
         _shift.revision.value; // se redibuja al guardar o terminar
-        final formats = _shift.formats;
+        controller.sync.outbox.length; // y al cambiar el envío, que las tarjetas muestran
+        final equipment = _shift.equipment.value, formats = _shift.formats;
         return Scaffold(
           appBar: TopBar(
             title: 'Producción · ${_shift.workCenter.name}',
             subtitle: [
-              if (controller.tablet.name.isNotEmpty) controller.tablet.name,
+              'Captura por turno',
               _shift.plant,
               if (controller.tablet.isSimulated) 'Servidor simulado',
             ].join(' · '),
@@ -42,7 +43,7 @@ class HomeScreen extends GetView<HomeController> {
                 for (final n in controller.sync.notices.entries)
                   _Notice(n.value, onRead: () => controller.sync.notices.remove(n.key)),
                 if (controller.sync.clockProblem.value case final text when text.isNotEmpty) _Notice(text),
-                if (formats.isEmpty) const _NoFormats() else _FormatCards(formats),
+                if (formats.isEmpty) _NoFormats(equipment) else _FormatCards(formats),
                 _summary(),
               ]),
             ),
@@ -74,64 +75,56 @@ class HomeScreen extends GetView<HomeController> {
         child: Row(spacing: 8, children: [
           for (final c in _shift.configuration.workCenters)
             Expanded(
-              child: Tappable(
-                onTap: () => _shift.selectWorkCenter(c.id),
-                selected: c.id == _shift.workCenterId.value,
-                color: c.id == _shift.workCenterId.value ? AppColors.navy : AppColors.card,
-                border: const BorderSide(color: AppColors.navy),
-                child: Center(
-                  child: Text(c.name,
-                      style: appText(14, 20,
-                          weight: w700, color: c.id == _shift.workCenterId.value ? Colors.white : AppColors.navy)),
-                ),
-              ),
+              child: _choice(c.name, c.id == _shift.workCenterId.value, () => _shift.selectWorkCenter(c.id)),
             ),
         ]),
       ),
     ]);
   }
 
-  /// Filtra las tarjetas, y ese equipo queda elegido al capturar.
-  Widget _equipment() {
-    final all = _shift.workCenter.equipment, chosen = _shift.equipment.value;
-    if (all.length < 2) return const SizedBox();
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [
-      SizedBox(
-        height: kTouch,
-        child: Center(child: Text('EQUIPO O LÍNEA', style: appText(13, 18, weight: w700).copyWith(letterSpacing: .5))),
-      ),
-      Expanded(
-        child: Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final e in ['', ...all])
-            ChoiceButton(e.isEmpty ? 'Todos' : e,
-                key: ValueKey('equipment-$e'),
-                selected: e == chosen,
-                small: true,
-                onTap: () => _shift.equipment.value = e),
-        ]),
-      ),
-    ]);
-  }
-
-  /// Cinco datos en una fila a 1280. Los dos últimos abren la sincronización.
-  Widget _summary() => AutoGrid(minWidth: 220, gap: 16, children: [
-        _Summary(AppIcons.done.withStroke(1.8), '${_shift.savedCount}', 'Registros guardados'),
-        _Summary(AppIcons.alert.withStroke(1.8), '${_shift.alertCount}', 'Con alerta de regla'),
-        _Summary(AppIcons.clock, _shift.lastSaved, 'Último registro guardado'),
-        _Summary(AppIcons.sync, controller.sync.lastSyncText, 'Última sincronización', onTap: SyncDialog.show),
-        _unsent(),
+  /// Deja solo los formatos que se capturan en un equipo o línea.
+  Widget _equipment() => Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [
+        SizedBox(
+          height: kTouch,
+          child: Center(
+            child: Text('EQUIPO O LÍNEA', style: appText(13, 18, weight: w700).copyWith(letterSpacing: .5)),
+          ),
+        ),
+        Expanded(
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (name, value) in [('Todos', ''), for (final e in _shift.workCenter.equipment) (e, e)])
+              _choice(name, _shift.equipment.value == value, () => _shift.equipment.value = value,
+                  key: ValueKey('equipment-$value')),
+          ]),
+        ),
       ]);
 
-  Widget _unsent() {
-    final sync = controller.sync, rejected = sync.rejected.length;
-    return _Summary(
-      AppIcons.upload,
-      '${sync.unsent}',
-      rejected == 0 ? 'Registros por enviar' : 'Por enviar · $rejected con error',
-      bad: rejected > 0,
-      onTap: SyncDialog.show,
-    );
-  }
+  Widget _choice(String text, bool on, VoidCallback onTap, {Key? key}) => Tappable(
+        key: key,
+        onTap: onTap,
+        selected: on,
+        color: on ? AppColors.navy : AppColors.card,
+        border: const BorderSide(color: AppColors.navy),
+        padding: EdgeInsets.symmetric(horizontal: key == null ? 0 : 17),
+        child: Center(
+          widthFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 56),
+            child: Text(text,
+                textAlign: TextAlign.center,
+                style: appText(14, 20, weight: w700, color: on ? Colors.white : AppColors.navy)),
+          ),
+        ),
+      );
+
+  Widget _summary() => IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
+          Expanded(child: _Summary(AppIcons.done.withStroke(1.8), '${_shift.savedCount}', 'Registros guardados')),
+          Expanded(child: _Summary(AppIcons.alert.withStroke(1.8), '${_shift.alertCount}', 'Con alerta de regla')),
+          Expanded(child: _Summary(AppIcons.clock, _shift.lastSaved, 'Último registro guardado')),
+          Expanded(child: _Summary(AppIcons.sync, controller.sync.lastDownloadText, 'Configuración sincronizada', onTap: SyncDialog.show)),
+        ]),
+      );
 }
 
 /// Algo que hay que arreglar en la tableta, sin detener la captura.
@@ -153,7 +146,8 @@ class _Notice extends StatelessWidget {
 }
 
 class _NoFormats extends StatelessWidget {
-  const _NoFormats();
+  const _NoFormats(this.equipment);
+  final String equipment;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
@@ -161,7 +155,7 @@ class _NoFormats extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(spacing: 4, children: [
-            Text('No hay formatos activos para este centro.',
+            Text('No hay formatos activos para ${equipment.isEmpty ? 'este centro' : equipment}.',
                 textAlign: TextAlign.center, style: appText(17, 24, weight: w700, color: AppColors.navy)),
             Text('Producción los activa en la plataforma, en Configuración › Formatos.',
                 textAlign: TextAlign.center, style: appText(15, 22)),
@@ -185,9 +179,10 @@ class _FormatCards extends StatelessWidget {
             for (var i = list.length; i < columns; i++) const Expanded(child: SizedBox()),
           ]),
         );
-    // Hasta cuatro van en una fila; con cinco, tres arriba y dos abajo.
+    // Hasta cuatro van en una fila; con cinco, tres arriba y dos abajo; desde
+    // siete, de cuatro en cuatro si caben.
     return LayoutBuilder(builder: (context, box) {
-      final perRow = n > 4 ? 3 : (box.maxWidth / n >= 230 ? n : 2);
+      final perRow = n > 4 ? (n > 6 && box.maxWidth >= 1100 ? 4 : 3) : (box.maxWidth / n >= 250 ? n : 2);
       return Column(spacing: gap, children: [
         for (var i = 0; i < n; i += perRow)
           row(formats.sublist(i, (i + perRow).clamp(0, n)), n == 5 ? 0 : perRow),
@@ -217,7 +212,13 @@ class _FormatCard extends GetView<HomeController> {
     final late_ = runs.where(shift.isOverdueRun).firstOrNull, overdue = late_ != null;
     final open = [for (final r in runs) if (!r.isFinished) r.equipment];
     final frequency = f.frequency ??
-        (f.isInspection ? 'cada ${f.inspection!.intervalMinutes} min' : 'por ${f.noun.singular.toLowerCase()}');
+        switch (f.inspection?.intervalMinutes) {
+          null => 'por ${f.noun.singular.toLowerCase()}',
+          final minutes => 'cada $minutes min',
+        };
+    // Donde importa en qué módulo se va a capturar.
+    final chosen = shift.equipment.value;
+    final place = f.runPerEquipment && chosen.isNotEmpty ? ' · $chosen' : '';
     final gap = short ? 12.0 : 16.0;
     return Container(
       constraints: BoxConstraints(minHeight: short ? 0 : 280),
@@ -245,16 +246,16 @@ class _FormatCard extends GetView<HomeController> {
                   style: full
                       ? appText(24, 30, weight: w700, color: AppColors.navy)
                       : appText(20, 26, weight: w700, color: AppColors.navy)),
-              Text('${shift.codeOf(f)} · $frequency${pending == 0 ? '' : ' · $pending por verificar'}', style: appText(14, 24)),
+              Text('${shift.codeOf(f)} · $frequency$place${pending == 0 ? '' : ' · $pending por verificar'}', style: appText(14, 24)),
             ]),
           ),
         ]),
         SizedBox(height: gap),
         IntrinsicHeight(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: full ? 12 : 8, children: [
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: full && MediaQuery.sizeOf(context).width >= 1100 ? 12 : 8, children: [
             _Stat('${saved.length}', f.noun.plural, size),
             _Stat('$alerts', 'Con alerta', size, bad: alerts > 0),
-            _Stat('${f.sections.fold(0, (n, s) => n + s.fields.length)}', 'Campos activos', size),
+            if (!short) _Stat('${f.sections.fold(0, (n, s) => n + s.fields.length)}', 'Campos activos', size),
           ]),
         ),
         SizedBox(height: gap),
@@ -317,7 +318,8 @@ class _Stat extends StatelessWidget {
     final caption = Text(label, style: appText(12, 16, weight: w600));
     return Expanded(
       child: Container(
-        padding: EdgeInsets.all(size == _CardSize.full ? 12 : 8),
+        // A 1024 «Actividades» solo cabe entera con menos margen.
+        padding: EdgeInsets.all(size == _CardSize.full && MediaQuery.sizeOf(context).width >= 1100 ? 12 : 8),
         decoration: BoxDecoration(color: AppColors.muted, borderRadius: BorderRadius.circular(10)),
         child: size == _CardSize.short
             ? Row(
@@ -333,11 +335,10 @@ class _Stat extends StatelessWidget {
 }
 
 class _Summary extends StatelessWidget {
-  const _Summary(this.icon, this.value, this.label, {this.onTap, this.bad = false});
+  const _Summary(this.icon, this.value, this.label, {this.onTap});
   final IconShape icon;
   final String value;
   final String label;
-  final bool bad;
   final VoidCallback? onTap;
 
   @override
@@ -348,7 +349,7 @@ class _Summary extends StatelessWidget {
         shadow: AppShadows.card,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         child: Row(spacing: 12, children: [
-          AppIcon(icon, size: 28, color: bad ? AppColors.error : AppColors.navy),
+          AppIcon(icon, size: 28, color: AppColors.navy),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(
@@ -356,13 +357,13 @@ class _Summary extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(value,
-                      style: appText(26, 32, weight: w700, color: bad ? AppColors.error : AppColors.navy)),
+                      style: appText(26, 32, weight: w700, color: AppColors.navy)),
                 ),
               ),
               Text(label,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: appText(13, 24, weight: w600, color: bad ? AppColors.error : AppColors.ink)),
+                  style: appText(13, 18, weight: w600, color: AppColors.ink)),
             ]),
           ),
         ]),

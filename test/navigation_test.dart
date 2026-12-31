@@ -5,6 +5,8 @@ import 'package:get/get.dart';
 import 'package:production_capture/models/capture_record.dart';
 import 'package:production_capture/modules/capture/capture_controller.dart';
 import 'package:production_capture/modules/capture/capture_keyboard.dart';
+import 'package:production_capture/modules/capture/section_tabs.dart';
+import 'package:production_capture/services/sync_service.dart';
 import 'package:production_capture/widgets/app_icon.dart';
 
 import 'helpers.dart';
@@ -160,13 +162,27 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('inicio: el filtro deja los formatos del equipo y se quita al cambiar de centro', (tester) async {
+    await pumpApp(tester);
+    final printing = find.byKey(const ValueKey('open-printing_check'));
+    expect(printing, findsOneWidget);
+    await tapKey(tester, 'equipment-Cortadora 1');
+    expect(printing, findsNothing);
+    expect(find.byKey(const ValueKey('open-cutting_production')), findsOneWidget);
+    await tapText(tester, 'Costura');
+    expect(find.textContaining('por kit · 1 por verificar'), findsOneWidget);
+    await tapText(tester, 'Corte');
+    expect(printing, findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('impresión: el paro de producción se guarda sin captura', (tester) async {
     final shift = await pumpApp(tester);
     await openFormat(tester, 'printing_check');
     await tapText(tester, 'Paro de producción');
     await tapKey(tester, 'save');
     expect(shift.recordsOf(formatOf(shift, 'printing_check')).last.disposition, 'Paro de producción');
-    expect(find.text('Sin producción'), findsWidgets);
+    expect(find.text('Paro'), findsOneWidget); // en su franja
     await closeApp(tester);
   });
 
@@ -235,6 +251,98 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('kits: el número sigue al anterior y «Usar valores anteriores» no lo cambia', (tester) async {
+    final shift = await pumpApp(tester);
+    final f = formatOf(shift, 'sewing_kits');
+    await openFormat(tester, 'sewing_kits');
+    final c = Get.find<CaptureController>();
+    expect(c.nameOf(c.saved.first, 0), 'Kit 1 · K-0931');
+    expect(c.record.value('kit_number'), '5');
+    expect(c.nameOf(c.record, 4), 'Kit 5');
+    c.usePreviousValues();
+    expect(c.record.value('kit_number'), '5');
+    // Sin nada tecleado no queda un registro a medias.
+    c.record.dirty = false;
+    c.goHome();
+    await settle(tester);
+    expect(shift.draftOf(f), isNull);
+    await closeApp(tester);
+  });
+
+  testWidgets('costura: se elige cuál de los kits entregados se verifica', (tester) async {
+    final shift = await pumpApp(tester);
+    final cut = formatOf(shift, 'sewing_kits'), last = shift.recordsOf(cut).last;
+    shift.recordsOf(cut).add(CaptureRecord()
+      ..createdAt = last.createdAt!.add(const Duration(minutes: 5))
+      ..time = '11:20'
+      ..header.addAll({...last.header, 'order': 'OP-48190'})
+      ..values.addAll({...last.values, 'kit_number': '5', 'kit_folio': 'K-0935'}));
+    await tapText(tester, 'Costura');
+    await openFormat(tester, 'kit_safety');
+    final c = Get.find<CaptureController>();
+    expect(find.text('Kit 4 · K-0934'), findsOneWidget);
+    expect(find.text('Por verificar'), findsNWidgets(2));
+    await tapText(tester, 'Kit 5 · K-0935');
+    expect(c.record.value('kit_number'), '5');
+    expect(find.text('Kit 5 · K-0935'), findsNWidgets(2)); // la lista y el encabezado
+    // Uno a medias no se pierde al tocar otro.
+    await tapKey(tester, 'field-arrival_time');
+    await type(tester, '1120');
+    await tapText(tester, 'Ocultar');
+    await tapText(tester, 'Kit 4 · K-0934');
+    expect((c.record.value('kit_number'), c.record.value('arrival_time')), ('5', '11:20'));
+    await closeApp(tester);
+  });
+
+  testWidgets('costura: un kit ya verificado no se guarda otra vez', (tester) async {
+    final shift = await pumpApp(tester);
+    final f = formatOf(shift, 'kit_safety');
+    await tapText(tester, 'Costura');
+    await openFormat(tester, 'kit_safety');
+    final c = Get.find<CaptureController>(), n = c.saved.length, first = c.saved.first;
+    // Tecleado a mano, con otras mayúsculas.
+    c.record.values.addAll({
+      'order': first.value('order').toLowerCase(),
+      'kit_number': first.value('kit_number'),
+      'arrival_time': '11:20',
+    });
+    c.record.points.addAll({for (final i in ['i1', 'i2', 'i3', 'i4']) i: PointAnswer.conforming});
+    await tapKey(tester, 'save');
+    expect(shift.recordsOf(f), hasLength(n));
+    expect(find.textContaining('ya está capturado.'), findsOneWidget);
+    // Corregir uno guardado sin cambiar de kit sí se puede.
+    c.discard();
+    c.openRecord(0);
+    c.record.values['arrival_time'] = '11:25';
+    c.save();
+    await settle(tester);
+    expect(shift.recordsOf(f).first.value('arrival_time'), '11:25');
+    // Cambiarlo al kit de otro registro, no.
+    c.openRecord(1);
+    c.record.values.addAll({'order': first.value('order'), 'kit_number': first.value('kit_number')});
+    c.save();
+    await settle(tester);
+    expect(shift.recordsOf(f)[1].value('kit_number'), isNot(first.value('kit_number')));
+    await closeApp(tester);
+  });
+
+  testWidgets('el inicio cambia solo cuando el turno terminado entra a la cola', (tester) async {
+    final shift = await pumpApp(tester);
+    await openFormat(tester, 'cutting_production');
+    await tapText(tester, 'Ocultar');
+    await tapText(tester, 'Terminar turno');
+    await tapText(tester, 'Terminar y enviar a la plataforma');
+    // En la tableta el inicio se dibuja antes de que la base conteste.
+    final outbox = Get.find<SyncService>().outbox, items = [...outbox];
+    outbox.value = [];
+    shift.revision.value++;
+    await settle(tester);
+    outbox.value = items;
+    await settle(tester);
+    expect(find.text('Turno terminado sin registros'), findsNothing);
+    await closeApp(tester);
+  });
+
   testWidgets('costura: no hace falta limpiar todos los carros para terminar', (tester) async {
     final shift = await pumpApp(tester);
     await tapText(tester, 'Costura');
@@ -260,6 +368,7 @@ void main() {
             for (final s in Get.find<CaptureController>().sections) {
               await tapKey(tester, 'tab-${s.id}');
             }
+            expect(brokenWords(tester, find.byType(SectionTabs)), isEmpty, reason: f.id);
             await tap(tester, icon(AppIcons.home));
           }
         }

@@ -33,7 +33,9 @@ class TableSection extends StatelessWidget {
           : 'Un renglón por $name. ${standards.join(' ')}',
       trailing: HelperButton('Agregar $name', key: ValueKey('add-${s.id}'), icon: AppIcons.add, onTap: () => c.addRow(s)),
       children: [
-        if (rows.isEmpty) Hint('Sin renglones. Toca «Agregar $name» si hay algo que anotar.'),
+        if (rows.isEmpty) Hint(s.canBeEmpty
+              ? 'Sin registros en esta ${c.noun.singular.toLowerCase()}. Si hubo un problema, toca «Agregar $name».'
+              : 'Agrega al menos un $name para guardar.'),
         if (s.asCards)
           for (final (i, r) in rows.indexed) _card(i, r)
         else if (rows.isNotEmpty)
@@ -118,7 +120,7 @@ class TableSection extends StatelessWidget {
       radius: 10,
       minHeight: 52,
       dashed: !asked,
-      color: failed ? AppColors.errorSoft : alert ? AppColors.warningSoft : asked ? AppColors.card : AppColors.muted,
+      color: failed ? AppColors.errorSoft : alert ? AppColors.warningSoft : asked && !f.carryOver ? AppColors.card : AppColors.muted,
       border: BorderSide(
           color: on
               ? AppColors.violet
@@ -142,9 +144,9 @@ class TableSection extends StatelessWidget {
 
   Widget _disposition(int i, RecordRow r) {
     final all = c.format.dispositions, idle = c.format.isIdle(r.disposition);
-    final label = all.where((d) => d.label == r.disposition).firstOrNull?.label ?? all.firstOrNull?.label ?? '';
-    return _choice(ValueKey('disposition-${s.id}-$i'), label, [for (final d in all) d.label], false,
-        (o) => c.setRowDisposition(s, i, all.firstWhere((d) => d.label == o)),
+    final label = (all.where((d) => d.label == r.disposition).firstOrNull ?? all.firstOrNull)?.shortLabel ?? '';
+    return _choice(ValueKey('disposition-${s.id}-$i'), label, [for (final d in all) d.shortLabel], false,
+        (o) => c.setRowDisposition(s, i, all.firstWhere((d) => d.shortLabel == o)),
         idle: idle);
   }
 
@@ -203,7 +205,7 @@ class TableSection extends StatelessWidget {
           if (end != null)
             r.value(end.id).isEmpty
                 ? const StatusBadge('Abierto', BadgeTone.warning)
-                : const StatusBadge('Terminado', BadgeTone.ok),
+                : const StatusBadge('Cerrado', BadgeTone.ok),
           const Spacer(),
           if (s.rowDisposition) SizedBox(width: 170, child: _disposition(i, r)),
           AppButton('Quitar $name',

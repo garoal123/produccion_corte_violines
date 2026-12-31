@@ -33,7 +33,7 @@ class DispositionPanel extends StatelessWidget {
     if (c.isIdle) return ('$name se guarda sin captura y no afecta los indicadores.', false);
     return (
       f.dispositionPerRow
-          ? 'Aplica a todo. Si solo paró una parte, márcalo en su renglón.'
+          ? 'Aplica a todas las máquinas. Si solo paró una, márcala en su renglón.'
           : 'Si la máquina está parada o no hay orden, elígelo y guarda la revisión sin capturar lo demás.',
       false
     );
@@ -66,7 +66,11 @@ class DispositionPanel extends StatelessWidget {
           Text(text, style: appText(12, 16, weight: warn ? w700 : FontWeight.w400, color: warn ? AppColors.warning : AppColors.ink)),
         ]);
         return box.maxWidth > 700
-            ? Row(spacing: 16, children: [Expanded(child: help), options])
+            ? Row(spacing: 16, children: [
+                Expanded(child: help),
+                // Si no caben junto a la ayuda, bajan de renglón.
+                ConstrainedBox(constraints: BoxConstraints(maxWidth: box.maxWidth - 260), child: options),
+              ])
             : Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [help, options]);
       }),
     );

@@ -27,7 +27,7 @@ class RecordsPanel extends StatelessWidget {
               child: Text('${noun.plural} del turno',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: appText(18, 26, weight: w700, color: AppColors.navy)),
+                  style: appText(15, 20, weight: w700, color: AppColors.navy)),
             ),
             Text(noun.savedCount(saved.length), style: appText(14, 20, weight: w700, color: AppColors.navy)),
           ]),
@@ -55,8 +55,8 @@ class RecordsPanel extends StatelessWidget {
               _Row(
                 key: ValueKey('pending-${x.id}'),
                 name: x.name,
-                detail: 'De ${x.from} · ${momentText(x.at, Get.find<ShiftService>().now)}',
-                badge: const StatusBadge('Por verificar', BadgeTone.warning),
+                detail: '${c.format.byUnit ? 'Entregado a Costura' : 'De ${x.from} ·'} ${momentText(x.at, Get.find<ShiftService>().now)}',
+                badge: const StatusBadge('Por verificar', BadgeTone.neutral),
                 current: false,
                 dashed: true,
                 onTap: () => c.openPending(x),
@@ -86,7 +86,7 @@ class RecordsPanel extends StatelessWidget {
       badge: sending?.isRejected ?? false
           ? StatusBadge(sending!.isTooLate ? 'No se envió' : 'Por corregir', BadgeTone.error)
           : c.idleOf(r)
-              ? const StatusBadge('Sin producción', BadgeTone.neutral)
+              ? StatusBadge(r.disposition, BadgeTone.neutral)
               : c.alertOf(r)
                   ? const StatusBadge('Con alerta', BadgeTone.warning)
                   : StatusBadge(noun.pick('Completo', 'Completa'), BadgeTone.ok),

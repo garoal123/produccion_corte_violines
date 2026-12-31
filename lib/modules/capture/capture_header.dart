@@ -45,7 +45,12 @@ class CaptureHeader extends StatelessWidget {
                     ? _rows()
                     : Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: _inspection ? 12 : 16, children: [
                     for (final (i, h) in c.format.header.indexed)
-                      Expanded(flex: _inspection ? const [135, 70, 110, 110][i % 4] : 1, child: _item(h)),
+                      Expanded(
+                        flex: _inspection
+                            ? const [135, 70, 110, 110][i % 4]
+                            : switch (h.source) { HeaderSource.equipment => 135, HeaderSource.group => 75, _ => 100 },
+                        child: _item(h),
+                      ),
                   ])
                 : AutoGrid(minWidth: 130, children: [for (final h in c.format.header) _item(h)]),
           ),
@@ -111,7 +116,7 @@ class CaptureHeader extends StatelessWidget {
             child: DropdownButton<String>(
               key: ValueKey('choice-${h.id}'),
               value: value.isEmpty ? null : value,
-              hint: Text(options.isEmpty ? 'Sin líderes' : 'Elegir', maxLines: 1, softWrap: false),
+              hint: FittedBox(fit: BoxFit.scaleDown, child: Text(options.isEmpty ? 'Sin líderes' : 'Elegir', maxLines: 1)),
               isExpanded: true,
               isDense: false,
               icon: const Padding(
@@ -123,7 +128,7 @@ class CaptureHeader extends StatelessWidget {
               items: [
                 // Lo ya elegido se ve aunque haya salido de la lista.
                 for (final o in {...options, if (value.isNotEmpty) value})
-                  DropdownMenuItem(value: o, child: Text(o, maxLines: 1, softWrap: false, overflow: TextOverflow.clip)),
+                  DropdownMenuItem(value: o, child: FittedBox(fit: BoxFit.scaleDown, child: Text(o, maxLines: 1))),
               ],
               onChanged: (v) => c.setHeader(h, v!),
             ),

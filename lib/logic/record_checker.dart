@@ -76,6 +76,7 @@ class RuleResult {
     required this.detail,
     this.alert = false,
     this.requiresNotes = false,
+    this.informative = false,
     this.blocking,
     this.alertText = '',
     this._alerts,
@@ -86,6 +87,9 @@ class RuleResult {
   final String detail;
   final bool alert;
   final bool requiresNotes;
+
+  /// Solo se muestra: no es una regla ni manda alerta.
+  final bool informative;
 
   /// Campo que hay que corregir para poder guardar.
   final String? blocking;
@@ -390,6 +394,14 @@ class RecordChecker {
             alert: true,
             alertText: 'Valor fuera de rango',
             alerts: out),
+      if (s.rowDisposition)
+        if (r.tables[s.id] case final rows? when rows.isNotEmpty)
+          RuleResult(
+            name: 'Máquinas en paro o sin orden',
+            detail: '${rows.where((x) => format.isIdle(x.disposition)).length} de ${rows.length} en '
+                '${format.noun.pick('el', 'la')} ${format.noun.singular.toLowerCase()}',
+            informative: true,
+          ),
     ];
   }
 
